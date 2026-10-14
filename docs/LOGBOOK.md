@@ -68,8 +68,8 @@ repository; the detailed game plan follows in the next step.
 
 **Suggested commit:** `chore: add project structure, guidelines and logbook`
 
-**Git actions (student):** _pending — create the GitHub repository, initial commit and push,
-create the `Game` and `ROS` branches._
+**Git actions (student):** created the GitHub repository (as `AI_game_repo`, rename to
+`RP_Mazelanik_25` pending), initial commit `930851d` "first commit" pushed to `main`.
 
 ---
 
@@ -91,3 +91,28 @@ create the `Game` and `ROS` branches._
 **Files changed:** `docs/GUIDELINES.md`, `README.md`, `docs/LOGBOOK.md`
 
 **Suggested commit:** `docs: switch to solo project and define ROS branch`
+
+---
+
+## Entry 003 — 2026-10-14 — Game plan
+
+**Prompt (verbatim):**
+> ok repo is created, lets make the game plan, propose a game to code based on the requirements and my user info
+
+**Intent:** Choose a game concept and write a step-by-step plan that covers every requirement.
+
+**What the AI did:**
+- Checked the repo state (read-only): one commit on `main`, remote named `AI_game_repo`, no `Game`/`ROS` branches yet.
+- Proposed *Robo Rescue: Battery Run*, a robot-themed game where you collect batteries and dodge drones.
+- Wrote `docs/GAME_PLAN.md`: concept, gameplay, controls, game states, requirements mapping,
+  code structure, 10 build steps with suggested branches, stretch goals, testing checklist.
+
+**Decisions:**
+- Robot theme — fits the Robot Programming course and is original rather than a clone of the examples.
+- Collect + dodge with lives and levels — covers requirements 2–11 naturally and is small enough for the deadline.
+- Shapes only, no asset files — the game runs after a single `pip install`.
+- Two features planned as feature branches with Pull Requests — to practise the PR workflow.
+
+**Files changed:** `docs/GAME_PLAN.md`, `docs/LOGBOOK.md`
+
+**Suggested commit:** `docs: add game plan for Robo Rescue: Battery Run`

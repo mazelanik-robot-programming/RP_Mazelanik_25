@@ -152,7 +152,7 @@ Rule: the game must stay runnable after every step — never commit a broken `ga
 | Phase | When | Content |
 |---|---|---|
 | 0 · Setup | 14 Oct | Folder structure, guidelines, logbook, GitHub repo, `Game` and `ROS` branches, sharing. ← *current* |
-| 1 · Game plan | 14 Oct | Choose the game concept; write a detailed game plan mapped to requirements 2–11. |
+| 1 · Game plan | 14 Oct | Concept chosen and planned in [GAME_PLAN.md](GAME_PLAN.md). |
 | 2 · Core | 14–15 Oct | Window with fixed size, game loop with clock/FPS, purple player with keyboard control, game states (welcome → playing → game over). |
 | 3 · Gameplay | 15 Oct | Enemies/obstacles, collisions, score system and on-screen score, increasing difficulty. |
 | 4 · Polish & docs | 15 Oct | End screen with play again / exit, `README.md`, `requirements.txt`, test against the checklist from a fresh clone. |
