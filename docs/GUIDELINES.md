@@ -1,6 +1,6 @@
 # Project Guidelines
 
-**Version:** v1 (2026-10-14) · **Status:** draft — the detailed game plan comes next
+**Version:** v1.1 (2026-10-14) · **Status:** active
 
 This document describes *how* the project is built: the goal, the workflow between the
 student and the AI agent, the repository and branch structure, and the timeline.
@@ -75,6 +75,8 @@ RP_Surname1_Surname2_Surname3_25/
 ├── .gitignore
 ├── docs/
 │   ├── GUIDELINES.md  # this file — strategy and workflow
+│   ├── GAME_PLAN.md   # what the game is: design, controls, requirements mapping
+│   ├── WORK_PLAN.md   # how it gets built: step-by-step checklist with prompts and tests
 │   └── LOGBOOK.md     # prompt-by-prompt record of how the project was built
 └── materials/         # assignment brief and other course material (not edited)
 ```
@@ -112,7 +114,7 @@ the Pull Request workflow), not for every small change.
 
 Each feature goes through the same short cycle:
 
-1. **Pick** the next item from the roadmap (section 9).
+1. **Pick** the next step from [WORK_PLAN.md](WORK_PLAN.md).
 2. **Prompt** the AI — one feature per prompt, referencing the requirement number when relevant.
 3. **AI implements** the change, explains it, appends a logbook entry, and suggests a commit message.
 4. **Student tests** — run `python game.py` and check the feature works.
@@ -148,6 +150,8 @@ Rule: the game must stay runnable after every step — never commit a broken `ga
 ---
 
 ## 9. Roadmap
+
+High-level phases; the detailed steps are in [WORK_PLAN.md](WORK_PLAN.md).
 
 | Phase | When | Content |
 |---|---|---|
@@ -195,3 +199,4 @@ Rule: the game must stay runnable after every step — never commit a broken `ga
 | Version | Date | Change |
 |---|---|---|
 | v1 | 2026-10-14 | Initial version: goal, checklist, roles, layout, branching, workflow, roadmap. |
+| v1.1 | 2026-10-14 | Solo project (`RP_Mazelanik_25`), `ROS` never merged, links to GAME_PLAN.md and WORK_PLAN.md. |

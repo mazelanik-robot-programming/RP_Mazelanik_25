@@ -68,8 +68,8 @@ repository; the detailed game plan follows in the next step.
 
 **Suggested commit:** `chore: add project structure, guidelines and logbook`
 
-**Git actions (student):** created the GitHub repository (as `AI_game_repo`, rename to
-`RP_Mazelanik_25` pending), initial commit `930851d` "first commit" pushed to `main`.
+**Git actions (student):** created the GitHub repository (first as `AI_game_repo`, then renamed to
+`RP_Mazelanik_25` and updated the remote URL), initial commit `930851d` "first commit" pushed to `main`.
 
 ---
 
@@ -91,6 +91,8 @@ repository; the detailed game plan follows in the next step.
 **Files changed:** `docs/GUIDELINES.md`, `README.md`, `docs/LOGBOOK.md`
 
 **Suggested commit:** `docs: switch to solo project and define ROS branch`
+
+**Git actions (student):** committed together with Entry 003 in `da1d53d`.
 
 ---
 
@@ -116,3 +118,36 @@ repository; the detailed game plan follows in the next step.
 **Files changed:** `docs/GAME_PLAN.md`, `docs/LOGBOOK.md`
 
 **Suggested commit:** `docs: add game plan for Robo Rescue: Battery Run`
+
+**Git actions (student):** `da1d53d` "docs: add game plan and solo project setup" pushed to `main`.
+
+---
+
+## Entry 004 — 2026-10-14 — Big map, camera, movement and the work plan
+
+**Prompt (verbatim, dictated):**
+> Let's talk about the game first. I want to make sure we get the same page. So basically, do I get it right that the game is going to be about moving around on a map and gathering batteries that will be dropped randomly throughout it, avoiding security drones? Good. I could get behind that. add a plan of work to the repository and try to make one that can be easily followed. I think the map should be at least somewhat big. And how, how is it going, how is the camera going to move? How is the robot going to move around? Is there going to be like a direction thing or just up and down with arrows and camera following him?
+
+**Intent:** Confirm the concept, make the map bigger than the screen, decide how the camera and the
+robot move, and add an easy-to-follow work plan to the repository.
+
+**What the AI did:**
+- Updated `docs/GAME_PLAN.md` to v2: 2400 × 1800 map (3 × 3 screens), smooth-follow camera clamped
+  to the map edges, 8-direction movement with the robot facing its direction, 5 batteries at once,
+  edge arrow to the nearest battery, optional minimap, tank controls as an alternative.
+- Created `docs/WORK_PLAN.md`: overview table with checkboxes, a routine for every step, and for each
+  of the 12 steps the goal, a ready-to-use prompt, a test list and the commit message, including Git
+  commands for branches and Pull Requests.
+- Moved the build steps out of the game plan into the work plan; linked both from the guidelines and README.
+
+**Decisions:**
+- Map 3 × 3 screens — "somewhat big" but still easy to explore and test.
+- Smooth-follow camera clamped to the map — feels good and never shows outside the map.
+- 8-direction movement with facing, rather than tank controls — easier to dodge drones while
+  still showing direction; tank controls stay a stretch goal (pending the student's confirmation).
+- Battery arrow in the HUD — with a big map, batteries are often off-screen.
+- Game design (GAME_PLAN) separated from the build schedule (WORK_PLAN) — each is easier to follow and update.
+
+**Files changed:** `docs/GAME_PLAN.md`, `docs/WORK_PLAN.md`, `docs/GUIDELINES.md`, `README.md`, `docs/LOGBOOK.md`
+
+**Suggested commit:** `docs: add work plan, big map and camera design`

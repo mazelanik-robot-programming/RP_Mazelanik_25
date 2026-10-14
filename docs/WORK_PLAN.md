@@ -1,0 +1,274 @@
+# Work Plan
+
+**Version:** v1 (2026-10-14) · **Deadline:** game working before class on **Friday 16 October 2026**
+
+A step-by-step route from an empty `game.py` to the delivered project. Follow the steps in order
+and tick each box when it's done. The game design itself is in [GAME_PLAN.md](GAME_PLAN.md).
+
+---
+
+## Overview
+
+| ✓ | Step | What you get | Branch | Session |
+|---|---|---|---|---|
+| ☐ | 0 | `Game` and `ROS` branches on GitHub | — | Wed 14 |
+| ☐ | 1 | A window with a working game loop | `Game` | Wed 14 |
+| ☐ | 2 | Purple robot that moves and faces its direction | `Game` | Wed 14 |
+| ☐ | 3 | Big map and a camera that follows the robot | `Game` | Wed 14 |
+| ☐ | 4 | Welcome screen and game states | `Game` | Thu 15 |
+| ☐ | 5 | Drones, collisions and lives | `feature/drones` → PR | Thu 15 |
+| ☐ | 6 | Batteries, score and HUD | `Game` | Thu 15 |
+| ☐ | 7 | End screen: play again or exit | `Game` | Thu 15 |
+| ☐ | 8 | Levels and increasing difficulty | `feature/difficulty` → PR | Thu 15 |
+| ☐ | 9 | *(optional)* Pause, minimap, polish | `Game` | Thu 15 |
+| ☐ | 10 | `README.md` and `requirements.txt` | `Game` | Thu 15 |
+| ☐ | 11 | Final test, merge into `main`, demo video, submission | `main` | Fri 16 (morning) |
+
+Steps 1–8, 10 and 11 are required. Step 9 is only if there's time.
+If you fall behind, cut step 9 first, then simplify step 8 to "faster drones only".
+
+---
+
+## The routine for every step
+
+```
+1. Prompt   →  ask the AI for the step (the suggested prompt is below each step)
+2. Read     →  skim what the AI changed and its explanation
+3. Test     →  python game.py  — go through the step's test list
+4. Commit   →  git add .
+               git commit -m "<message from the step>"
+               git push
+5. Tick     →  mark the step ✓ in the overview table above
+```
+
+The AI writes the logbook entry for each step. If a test fails, don't commit; tell the AI what
+went wrong in the next prompt.
+
+---
+
+## Step 0 — Branches
+
+**Goal:** the branch structure the brief requires.
+
+```bash
+git switch -c Game
+```
+```bash
+git push -u origin Game
+```
+```bash
+git switch main
+```
+```bash
+git switch -c ROS
+```
+```bash
+git push -u origin ROS
+```
+```bash
+git switch Game
+```
+
+**Check:** on GitHub, the branch dropdown shows `main`, `Game` and `ROS`; `git branch` shows `* Game`.
+
+---
+
+## Step 1 — Window and game loop
+
+**Goal:** `game.py` opens an 800 × 600 window running at 60 FPS and closes cleanly.
+
+**Prompt:** *"Step 1 of the work plan: create game.py with the constants, the window and the game loop with a clock."*
+
+**Test:**
+- [ ] `python game.py` opens a dark 800 × 600 window with a title
+- [ ] Closing the window ends the program without errors in the terminal
+
+**Commit:** `feat: add game window, constants and main loop`
+
+---
+
+## Step 2 — The purple robot
+
+**Goal:** a purple robot you drive with the keyboard.
+
+**Prompt:** *"Step 2: add the purple robot with 8-direction movement (arrows and WASD) that turns to face where it moves."*
+
+**Test:**
+- [ ] The robot is purple and sits in the middle of the screen
+- [ ] Arrow keys and WASD move it; diagonals aren't faster than straight lines
+- [ ] Its eyes/antenna point in the direction of movement
+- [ ] It can't leave the screen (later: the map)
+
+**Commit:** `feat: add purple robot with keyboard movement`
+
+---
+
+## Step 3 — Big map and camera
+
+**Goal:** a 2400 × 1800 map with the camera following the robot.
+
+**Prompt:** *"Step 3: add the big map with floor grid and border walls, and a camera that smoothly follows the robot and stops at the map edges."*
+
+**Test:**
+- [ ] The floor scrolls as the robot moves; the camera trails smoothly behind it
+- [ ] In the corners, the camera stops and the robot moves towards the screen edge
+- [ ] The robot can't drive through the border walls
+
+**Commit:** `feat: add scrolling map and smooth-follow camera`
+
+---
+
+## Step 4 — Welcome screen and game states
+
+**Goal:** the game starts on a welcome screen (requirement 2).
+
+**Prompt:** *"Step 4: add the game states with a welcome screen that waits for a key, and a placeholder game-over state."*
+
+**Test:**
+- [ ] The game opens on a title screen with instructions and "Press any key to start"
+- [ ] Pressing any key starts the game
+- [ ] Nothing moves before you press a key
+
+**Commit:** `feat: add welcome screen and game state machine`
+
+---
+
+## Step 5 — Drones, collisions, lives *(feature branch + Pull Request)*
+
+**Goal:** enemies that cost lives (requirements 4 and 5), built on a separate branch for PR practice.
+
+**Before prompting**, create the branch:
+```bash
+git switch -c feature/drones
+```
+
+**Prompt:** *"Step 5: add security drones that bounce around the map, collisions that cost a life with a short invincibility blink, and game over at 0 lives."*
+
+**Test:**
+- [ ] Drones are spread over the map, none starts next to the robot
+- [ ] They bounce off the map walls
+- [ ] A hit costs a life, the robot blinks, and one touch never takes two lives
+- [ ] After the third hit the game goes to game over
+
+**Commit:** `feat: add drones, collisions and lives`, then push the branch:
+```bash
+git push -u origin feature/drones
+```
+
+**Merge through a Pull Request:** on GitHub, click **Compare & pull request**, set **base: `Game`** and
+**compare: `feature/drones`**, write a short description, then **Create pull request → Merge pull request**.
+Then update your local copy:
+```bash
+git switch Game
+```
+```bash
+git pull
+```
+
+---
+
+## Step 6 — Batteries, score, HUD
+
+**Goal:** something to collect and a visible score (requirements 6 and 7).
+
+**Prompt:** *"Step 6: add 5 batteries on the map that respawn when collected, the score system (+10 per battery, +1 per second) and the HUD with score, lives, level and an arrow to the nearest battery."*
+
+**Test:**
+- [ ] 5 batteries are on the map; collecting one adds 10 and a new one appears elsewhere
+- [ ] The score also rises by 1 every second
+- [ ] The HUD stays fixed while the map scrolls
+- [ ] The edge arrow points to the nearest battery when none is on screen
+
+**Commit:** `feat: add batteries, scoring and HUD`
+
+---
+
+## Step 7 — End screen
+
+**Goal:** a proper game-over screen (requirement 8).
+
+**Prompt:** *"Step 7: make the game-over screen show final score, best score and level, with R/Enter to play again and Esc/Q to exit."*
+
+**Test:**
+- [ ] Final score, best score of the session and level are shown
+- [ ] R or Enter starts a fresh game: score 0, 3 lives, level 1, new drones and batteries
+- [ ] Esc or Q closes the game without errors
+
+**Commit:** `feat: add game over screen with replay and exit`
+
+---
+
+## Step 8 — Increasing difficulty *(feature branch + Pull Request)*
+
+**Goal:** the game gets harder over time (requirement 9).
+
+```bash
+git switch -c feature/difficulty
+```
+
+**Prompt:** *"Step 8: add levels every 50 points — drones get 10% faster, a new drone joins, and from level 4 some drones chase the robot when it's nearby."*
+
+**Test:**
+- [ ] The level number in the HUD goes up every 50 points
+- [ ] Drones are visibly faster at higher levels and their number grows
+- [ ] At level 4+ some drones follow the robot when it comes close
+- [ ] The game still runs smoothly (no stutter with many drones)
+
+**Commit:** `feat: add levels and increasing difficulty`, then push and merge with a Pull Request
+into `Game`, exactly like in step 5 (`git push -u origin feature/difficulty`, PR, `git switch Game`, `git pull`).
+
+---
+
+## Step 9 — Polish *(optional)*
+
+**Goal:** nicer feel, if time allows.
+
+**Prompt:** *"Step 9: add pause with P, a minimap in the corner, and small visual touches."*
+
+**Test:**
+- [ ] P pauses and resumes; nothing moves while paused
+- [ ] The minimap shows the robot, batteries and drones in the right places
+
+**Commit:** `feat: add pause, minimap and visual polish`
+
+---
+
+## Step 10 — README and requirements
+
+**Goal:** a README that lets another developer install, run and play the game (brief item F).
+
+**Prompt:** *"Step 10: write the full README.md and add requirements.txt."*
+
+Take a screenshot of the game (Win + Shift + S), save it as `docs/screenshot.png`, and tell the AI
+so it can include it in the README.
+
+**Test:**
+- [ ] The README explains what the game is, how to install, run and play, and the controls
+- [ ] The screenshot shows up in the README on GitHub
+
+**Commit:** `docs: add README and requirements.txt`
+
+---
+
+## Step 11 — Delivery
+
+**Goal:** everything handed in before class on Friday.
+
+1. **Fresh-clone test.** Clone the repo into a different folder, then run
+   `pip install -r requirements.txt` and `python game.py`. Everything works.
+2. **Requirements check.** Every box in the checklists in [GUIDELINES.md](GUIDELINES.md) (section 2) is ticked.
+3. **Merge `Game` into `main`** with a Pull Request on GitHub (base `main`, compare `Game`).
+   The `Game` branch stays, since the professor checks `game.py` there.
+4. **Demo video.** Record 1–2 minutes with **Win + Alt + R** (Xbox Game Bar) or OBS showing:
+   the welcome screen, movement and camera, collecting batteries, the score going up, a drone hit,
+   a level-up, game over, and play again. Upload the `.mp4` to Aula Global (it is git-ignored).
+5. **Sharing.** The professor (`sdie@ing.uc3m.es`) is invited under Settings → Collaborators.
+6. **Aula Global.** Register as a solo group and email the professor the repo name if needed.
+
+---
+
+## Change log
+
+| Version | Date | Change |
+|---|---|---|
+| v1 | 2026-10-14 | Initial work plan: 12 steps over three sessions. |
