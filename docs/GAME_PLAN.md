@@ -1,6 +1,6 @@
 # Game Plan — *Robo Rescue: Battery Run*
 
-**Version:** v2 (2026-10-14) · **Status:** concept agreed; movement scheme to be confirmed
+**Version:** v3 (2026-10-14) · **Status:** concept agreed; code plan ready; movement scheme to be confirmed
 
 This document describes **what** the game is. **How and when** it gets built, step by step,
 is in [WORK_PLAN.md](WORK_PLAN.md).
@@ -10,8 +10,10 @@ is in [WORK_PLAN.md](WORK_PLAN.md).
 A robot-themed arcade survival game, which suits a Robot Programming course.
 You steer a small **purple maintenance robot** around a **large factory floor**. You collect
 **batteries** scattered across the map and dodge **security drones** that patrol it. The map is
-bigger than the screen, so the **camera follows the robot**. Drones get faster and more numerous as
-your score goes up. Each drone hit costs a life, and after three hits it's game over.
+bigger than the screen, so the **camera follows the robot**. The floor is not empty: **machines,
+crates, conveyor belts and pillars** block the way, so you have to plan a route, and you can hide
+behind them. Drones get faster and more numerous as your score goes up. Each drone hit costs a
+life, and after three hits it's game over.
 
 **Why this game:**
 - It meets all ten feature requirements (2–11) without forcing any of them.
@@ -25,6 +27,7 @@ your score goes up. Each drone hit costs a life, and after three hits it's game 
 |---|---|
 | **Screen** | 800 × 600 window, fixed size (requirement 11). |
 | **Map (world)** | 2400 × 1800, which is 3 × 3 screens. Dark factory floor with a tile grid, hazard-striped border walls and a few painted floor markings so you can tell where you are. |
+| **Obstacles** | About 20 solid factory objects in a fixed, hand-designed layout: **machines** (large grey blocks with blinking panel lights), **crate stacks** (brown squares), **conveyor belts** (long striped strips) and **pillars** (small concrete squares). They block both the robot and the drones. Details in [section 8.3](#83-obstacles). |
 | **Camera** | Follows the robot **smoothly**: each frame it moves part of the way towards the robot, so it trails slightly behind. It is **clamped to the map edges**, so you never see outside the map. Near a wall, the robot moves off-centre instead. |
 | **HUD** | Fixed to the screen, not the map: score, lives, level, and an arrow at the screen edge pointing to the nearest battery. |
 | **Minimap** *(optional)* | Small overview in a corner showing the robot, batteries and drones. |
@@ -50,9 +53,10 @@ added later as an optional second control mode.
 
 | Element | Description |
 |---|---|
-| **Player** | Purple robot (rounded square body, eyes, antenna). Can't leave the map. |
-| **Batteries** | Yellow items. **5 on the map at once**, placed at random free spots away from the robot. Collecting one gives **+10** and a new one appears somewhere else. |
-| **Drones** | Red circles that move in straight lines and bounce off the map walls. They start spread over the map, never close to the robot. Touching one costs a life. |
+| **Player** | Purple robot (rounded square body, eyes, antenna). Can't leave the map or drive through obstacles; it slides along them. |
+| **Obstacles** | Solid machines, crates, conveyors and pillars. They block movement and give cover from drones. |
+| **Batteries** | Yellow items. **5 on the map at once**, placed at random free spots (never inside or touching an obstacle) away from the robot. Collecting one gives **+10** and a new one appears somewhere else. |
+| **Drones** | Red circles that move in straight lines and bounce off the map walls and obstacles. They start spread over the map, never close to the robot. Touching one costs a life. |
 | **Lives** | 3. After a hit the robot blinks and is invincible for 1.5 s, so one collision can't take several lives. |
 | **Survival bonus** | **+1** point per second survived. |
 | **Levels** | Every 50 points: drones speed up by 10% and a new drone joins. From level 4, some drones **chase** the robot when it's nearby. |
@@ -88,7 +92,7 @@ WELCOME ──any key──▶ PLAYING ──lives = 0──▶ GAME_OVER ──
 |---|---|---|
 | 2 | Welcome screen | WELCOME state waits for any key |
 | 3 | Player control | Arrow keys / WASD in 8 directions |
-| 4 | Obstacles / enemies | Drones move on their own and bounce; some chase the player from level 4 |
+| 4 | Obstacles / enemies | Solid obstacles to steer around; drones move on their own and bounce; some chase the player from level 4 |
 | 5 | Collisions | Drone hit costs a life; 0 lives ends the game |
 | 6 | Score system | +10 per battery, +1 per second survived |
 | 7 | Current score | HUD shows score, lives and level |
@@ -97,24 +101,159 @@ WELCOME ──any key──▶ PLAYING ──lives = 0──▶ GAME_OVER ──
 | 10 | Player visible in purple | `PURPLE = (128, 0, 200)` robot body |
 | 11 | Screen size | `SCREEN_WIDTH, SCREEN_HEIGHT = 800, 600`, used everywhere |
 
-## 8. Code structure (`game.py`)
+## 8. Code plan (`game.py`)
+
+The whole game is one file (assignment requirement), split into clearly marked sections.
+
+### 8.1 File layout, top to bottom
 
 ```
-constants        screen and world size, FPS, colours, speeds, scoring values
-class Camera     follows a target smoothly, clamped to the world; world → screen conversion
-class Player     position, 8-direction movement, facing angle, invincibility timer, draw
-class Drone      position, velocity, wall bounce, optional chase mode, draw
-class Battery    random position, draw
-class Game       state machine, spawning, collisions, scoring, levels, HUD and screens
-main()           pygame init, create Game, run loop
+1. Imports            pygame, math, random, sys
+2. Constants          screen, world, FPS, colours, sizes, speeds, scoring, level rules
+3. Map layout         OBSTACLES — the hand-designed list of (x, y, width, height, kind)
+4. Helpers            clamp(), random_free_position()
+5. class Camera       smooth follow, clamped to the world; world → screen conversion
+6. class Obstacle     a solid rectangle of a given kind; draws itself
+7. class Player       the purple robot: movement, facing, obstacle collision, lives, blink
+8. class Drone        red enemy: bounce, optional chase, obstacle collision
+9. class Battery      yellow pickup
+10. class Game        state machine, spawning, collisions, score, levels, HUD, screens
+11. main()            pygame.init(), Game().run(), pygame.quit()
 ```
 
-Movement uses delta time (`clock.tick(FPS) / 1000`), so speed doesn't depend on the frame rate.
+**Conventions used everywhere**
+- Every position is in **world coordinates** (pixels on the 2400 × 1800 map). Only the camera
+  converts to screen coordinates, and only when drawing.
+- Positions and velocities are `pygame.math.Vector2`; collision boxes are `pygame.Rect`.
+- Speeds are in **pixels per second** and multiplied by `dt` (seconds since the last frame,
+  `clock.tick(FPS) / 1000`), so the game runs at the same speed on any computer.
+- All tunable numbers are constants at the top — no "magic numbers" inside the classes.
+
+### 8.2 Constants
+
+| Group | Constants (starting values, tuned while testing) |
+|---|---|
+| Screen | `SCREEN_WIDTH, SCREEN_HEIGHT = 800, 600` · `FPS = 60` · `TITLE` |
+| World | `WORLD_WIDTH, WORLD_HEIGHT = 2400, 1800` · `WALL_THICKNESS = 40` · `TILE_SIZE = 80` |
+| Colours | `PURPLE = (128, 0, 200)` (player) · `FLOOR`, `GRID`, `WALL`, `HAZARD_YELLOW` · `MACHINE_GREY`, `CRATE_BROWN`, `CONVEYOR_DARK`, `PILLAR_GREY` · `DRONE_RED` · `BATTERY_YELLOW` · `WHITE`, `BLACK` |
+| Player | `PLAYER_SIZE = 40` · `PLAYER_SPEED = 260` · `PLAYER_LIVES = 3` · `INVINCIBLE_TIME = 1.5` |
+| Camera | `CAMERA_SMOOTHING = 8` (higher = follows more tightly) |
+| Drones | `DRONE_RADIUS = 16` · `DRONE_SPEED = 150` · `DRONE_START_COUNT = 6` · `CHASE_RANGE = 350` |
+| Spawning | `SPAWN_SAFE_DISTANCE = 400` (drones/batteries never appear this close to the robot) · `SPAWN_MARGIN = 20` (gap kept from obstacles) |
+| Score | `BATTERY_COUNT = 5` · `BATTERY_POINTS = 10` · `SURVIVAL_POINTS_PER_SECOND = 1` |
+| Levels | `POINTS_PER_LEVEL = 50` · `LEVEL_SPEED_FACTOR = 1.10` · `CHASE_FROM_LEVEL = 4` |
+
+### 8.3 Obstacles
+
+**Layout: fixed and hand-designed, not random.** A fixed layout is always fair (no trapped areas,
+no batteries sealed off), gives you landmarks to find your way around the big map, and is easy
+to test. It is a list of tuples at the top of the file, so it's easy to edit.
+
+| Kind | Size | Look |
+|---|---|---|
+| `machine` | 160–240 px blocks | grey box, darker border, small blinking panel lights |
+| `crate` | 80 × 80 (stacks of 1–3) | brown square with a cross of planks |
+| `conveyor` | about 360 × 60 | dark strip with diagonal stripes |
+| `pillar` | 60 × 60 | concrete square with a hazard-stripe base |
+
+**Design rules for the layout**
+- About **20 obstacles** covering roughly 10–15 % of the floor, spread over all 9 screens.
+- A **clear spawn zone** of about 300 px around the map centre, where the robot starts.
+- Gaps between obstacles (and between obstacles and walls) are **at least 120 px**. The robot is
+  40 px and a drone 32 px, so there are no dead ends where you get stuck or trapped by a drone.
+
+Rough sketch (not to scale):
+
+```
++----------------------------------------------------------+
+|                                                          |
+|  [MACHINE]           ==========          [##]     o      |
+|  [MACHINE]                               [##]            |
+|               o            [##]                          |
+|      ==========                         [MACHINE]        |
+|                        . . . . . .      [MACHINE]        |
+|  [##]       o          .  spawn  .               o       |
+|  [##]                  .  zone   .    ==========         |
+|                        . . . . . .                       |
+|     [MACHINE]      o                     [##]            |
+|     [MACHINE]               ==========                   |
+|                [##]                         [MACHINE]    |
+|  o                                o         [MACHINE]    |
++----------------------------------------------------------+
+  [MACHINE] machine   [##] crate stack   ==== conveyor   o pillar
+```
+
+**How collisions with obstacles work**
+- **Robot — "move one axis, then fix it".** Move along x, and if the hitbox now overlaps an
+  obstacle, push it back to the obstacle's edge. Then do the same along y. Because the two axes
+  are handled separately, the robot **slides along** a wall when moving diagonally into it instead
+  of getting stuck. The robot's hitbox is a 40 × 40 `Rect`; turning to face a direction is only
+  visual and never changes the hitbox.
+- **Drones — same idea, but they bounce.** If moving along x makes a drone overlap an obstacle, it
+  is pushed out and its x velocity is reversed; the same for y. Collision uses the square around
+  the circle, which is accurate enough at this size.
+- **Chasing drones** (level 4+) also slide along obstacles, so **hiding behind a machine is a real
+  tactic**. No path-finding is needed.
+- **Spawning — `random_free_position()`.** Pick a random point, and throw it away if its rectangle
+  (grown by `SPAWN_MARGIN`) touches an obstacle or it is closer than `SPAWN_SAFE_DISTANCE` to the
+  robot. Try again, up to 100 times. Used for both batteries and drones.
+- **Cost:** about 20 obstacles × up to 15 moving objects is a few hundred rectangle checks per
+  frame, so performance isn't a problem. `Rect.collidelistall()` does the checks; only obstacles
+  inside the camera view are drawn.
+
+### 8.4 Classes
+
+| Class | Data | Methods |
+|---|---|---|
+| `Camera` | `offset` (top-left corner of the view on the map) | `update(target, dt)` moves part of the way towards the target and clamps to the world · `to_screen(rect or point)` · `can_see(rect)` |
+| `Obstacle` | `rect`, `kind` | `draw(surface, camera)` — the look depends on `kind` |
+| `Player` | `pos`, `rect`, `facing` (angle), `lives`, `invincible_timer` | `update(dt, keys, obstacles)` reads the keys, normalises the direction (so diagonals aren't faster), moves with axis-by-axis collision, updates `facing` · `hit()` loses a life unless invincible, returns `True` if it did · `draw(surface, camera)` square body, eyes and antenna placed with `cos`/`sin` of `facing`, blinks while invincible |
+| `Drone` | `pos`, `vel`, `rect`, `speed` | `update(dt, obstacles, player_pos, can_chase)` moves, bounces off walls and obstacles, steers towards the player if chasing and in range · `draw(surface, camera)` |
+| `Battery` | `rect` | `draw(surface, camera)` — yellow cell with a terminal, gentle pulse |
+| `Game` | `screen`, `clock`, `fonts`, `state`, `camera`, `player`, `obstacles`, `drones`, `batteries`, `score`, `best_score`, `level`, `survival_timer` | `run()` the main loop · `reset()` new round · `handle_event(event)` · `update(dt)` · `draw()` · `spawn_drone()`, `spawn_battery()` · `check_collisions()` · `update_level()` · `draw_world()`, `draw_hud()`, `draw_battery_arrow()`, `draw_welcome()`, `draw_pause()`, `draw_game_over()` |
+
+### 8.5 One frame of the game loop
+
+```
+dt = clock.tick(FPS) / 1000                    # seconds since last frame, caps at 60 FPS
+
+for event in pygame.event.get():               # INPUT
+    QUIT → stop · key presses depend on the state (start, pause, replay, exit)
+
+if state == PLAYING:                           # UPDATE (only while playing)
+    player.update(dt, keys, obstacles)
+    each drone.update(dt, obstacles, player.pos, level >= CHASE_FROM_LEVEL)
+    camera.update(player.pos, dt)
+    player vs drones     → player.hit(); lives == 0 → GAME_OVER
+    player vs batteries  → +10, respawn that battery elsewhere
+    survival timer       → +1 point per second
+    update_level()       → faster drones, one more drone
+
+screen.fill(...)                               # DRAW
+world layer  (shifted by the camera): floor grid, border walls, obstacles, batteries, drones, robot
+screen layer (not shifted):           HUD, battery arrow, welcome / pause / game-over overlays
+pygame.display.flip()
+```
+
+### 8.6 Which step builds what
+
+| Step ([WORK_PLAN](WORK_PLAN.md)) | Code added |
+|---|---|
+| 1 | Imports, constants, `Game` with `run()` and an empty loop, `main()` |
+| 2 | `Player` (movement, facing, purple drawing), kept inside the window for now |
+| 3 | `Camera`, floor grid and border walls; the robot is kept inside the map |
+| 4 | `OBSTACLES` layout, `Obstacle` class, robot–obstacle collision with sliding |
+| 5 | Game states, `draw_welcome()` |
+| 6 | `Drone`, `random_free_position()`, drone bouncing, `hit()`, lives |
+| 7 | `Battery`, score, survival points, `draw_hud()`, `draw_battery_arrow()` |
+| 8 | `draw_game_over()`, `reset()`, best score |
+| 9 | `update_level()`, chase mode |
+| 10 | Pause, minimap (with obstacles) |
+
 All drawing uses pygame shapes and the default font, so there are no asset files.
 
 ## 9. Stretch goals (only if time allows)
 
-- Solid obstacles on the map (factory machines, crates) that block the robot and drones.
 - Tank-control mode as an alternative control scheme.
 - Sound effects with `pygame.mixer` (generated tones, no files).
 - High score saved to a file between sessions.
@@ -126,3 +265,4 @@ All drawing uses pygame shapes and the default font, so there are no asset files
 |---|---|---|
 | v1 | 2026-10-14 | Initial proposal. |
 | v2 | 2026-10-14 | Big map (2400 × 1800) with a smooth-follow camera, 8-direction movement with facing, 5 batteries at once, battery-direction arrow, optional minimap. Build steps moved to WORK_PLAN.md. |
+| v3 | 2026-10-14 | Solid obstacles moved from stretch goals into the core game (fixed layout of machines, crates, conveyors, pillars). Section 8 expanded into a full code plan. |

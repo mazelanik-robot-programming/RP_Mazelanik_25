@@ -1,6 +1,6 @@
 # Work Plan
 
-**Version:** v1 (2026-10-14) · **Deadline:** game working before class on **Friday 16 October 2026**
+**Version:** v2 (2026-10-14) · **Deadline:** game working before class on **Friday 16 October 2026**
 
 A step-by-step route from an empty `game.py` to the delivered project. Follow the steps in order
 and tick each box when it's done. The game design itself is in [GAME_PLAN.md](GAME_PLAN.md).
@@ -11,21 +11,23 @@ and tick each box when it's done. The game design itself is in [GAME_PLAN.md](GA
 
 | ✓ | Step | What you get | Branch | Session |
 |---|---|---|---|---|
-| ☐ | 0 | `Game` and `ROS` branches on GitHub | — | Wed 14 |
+| ✓ | 0 | `Game` and `ROS` branches on GitHub | — | Wed 14 |
 | ☐ | 1 | A window with a working game loop | `Game` | Wed 14 |
 | ☐ | 2 | Purple robot that moves and faces its direction | `Game` | Wed 14 |
 | ☐ | 3 | Big map and a camera that follows the robot | `Game` | Wed 14 |
-| ☐ | 4 | Welcome screen and game states | `Game` | Thu 15 |
-| ☐ | 5 | Drones, collisions and lives | `feature/drones` → PR | Thu 15 |
-| ☐ | 6 | Batteries, score and HUD | `Game` | Thu 15 |
-| ☐ | 7 | End screen: play again or exit | `Game` | Thu 15 |
-| ☐ | 8 | Levels and increasing difficulty | `feature/difficulty` → PR | Thu 15 |
-| ☐ | 9 | *(optional)* Pause, minimap, polish | `Game` | Thu 15 |
-| ☐ | 10 | `README.md` and `requirements.txt` | `Game` | Thu 15 |
-| ☐ | 11 | Final test, merge into `main`, demo video, submission | `main` | Fri 16 (morning) |
+| ☐ | 4 | Obstacles that block the robot | `Game` | Wed 14 |
+| ☐ | 5 | Welcome screen and game states | `Game` | Thu 15 |
+| ☐ | 6 | Drones, collisions and lives | `feature/drones` → PR | Thu 15 |
+| ☐ | 7 | Batteries, score and HUD | `Game` | Thu 15 |
+| ☐ | 8 | End screen: play again or exit | `Game` | Thu 15 |
+| ☐ | 9 | Levels and increasing difficulty | `feature/difficulty` → PR | Thu 15 |
+| ☐ | 10 | *(optional)* Pause, minimap, polish | `Game` | Thu 15 |
+| ☐ | 11 | `README.md` and `requirements.txt` | `Game` | Thu 15 |
+| ☐ | 12 | Final test, merge into `main`, demo video, submission | `main` | Fri 16 (morning) |
 
-Steps 1–8, 10 and 11 are required. Step 9 is only if there's time.
-If you fall behind, cut step 9 first, then simplify step 8 to "faster drones only".
+Steps 1–9, 11 and 12 are required. Step 10 is only if there's time.
+If you fall behind, cut step 10 first, then simplify step 9 to "faster drones only".
+The code behind each step is planned in [GAME_PLAN.md, section 8](GAME_PLAN.md#8-code-plan-gamepy).
 
 ---
 
@@ -118,11 +120,28 @@ git switch Game
 
 ---
 
-## Step 4 — Welcome screen and game states
+## Step 4 — Obstacles
+
+**Goal:** the factory floor isn't empty: machines, crates, conveyors and pillars block the robot
+(design in [GAME_PLAN.md, section 8.3](GAME_PLAN.md#83-obstacles)).
+
+**Prompt:** *"Step 4: add the fixed obstacle layout (machines, crates, conveyors, pillars) and make the robot collide with them and slide along them."*
+
+**Test:**
+- [ ] Obstacles are spread over the whole map and the area around the start is clear
+- [ ] The robot can't drive through any obstacle
+- [ ] Driving diagonally into an obstacle makes the robot slide along it instead of sticking
+- [ ] Every part of the map can be reached; no gap is too narrow for the robot
+
+**Commit:** `feat: add obstacles that block the robot`
+
+---
+
+## Step 5 — Welcome screen and game states
 
 **Goal:** the game starts on a welcome screen (requirement 2).
 
-**Prompt:** *"Step 4: add the game states with a welcome screen that waits for a key, and a placeholder game-over state."*
+**Prompt:** *"Step 5: add the game states with a welcome screen that waits for a key, and a placeholder game-over state."*
 
 **Test:**
 - [ ] The game opens on a title screen with instructions and "Press any key to start"
@@ -133,7 +152,7 @@ git switch Game
 
 ---
 
-## Step 5 — Drones, collisions, lives *(feature branch + Pull Request)*
+## Step 6 — Drones, collisions, lives *(feature branch + Pull Request)*
 
 **Goal:** enemies that cost lives (requirements 4 and 5), built on a separate branch for PR practice.
 
@@ -142,11 +161,11 @@ git switch Game
 git switch -c feature/drones
 ```
 
-**Prompt:** *"Step 5: add security drones that bounce around the map, collisions that cost a life with a short invincibility blink, and game over at 0 lives."*
+**Prompt:** *"Step 6: add security drones that bounce off walls and obstacles, collisions that cost a life with a short invincibility blink, and game over at 0 lives."*
 
 **Test:**
-- [ ] Drones are spread over the map, none starts next to the robot
-- [ ] They bounce off the map walls
+- [ ] Drones are spread over the map, none starts next to the robot or inside an obstacle
+- [ ] They bounce off the map walls and off obstacles
 - [ ] A hit costs a life, the robot blinks, and one touch never takes two lives
 - [ ] After the third hit the game goes to game over
 
@@ -167,14 +186,15 @@ git pull
 
 ---
 
-## Step 6 — Batteries, score, HUD
+## Step 7 — Batteries, score, HUD
 
 **Goal:** something to collect and a visible score (requirements 6 and 7).
 
-**Prompt:** *"Step 6: add 5 batteries on the map that respawn when collected, the score system (+10 per battery, +1 per second) and the HUD with score, lives, level and an arrow to the nearest battery."*
+**Prompt:** *"Step 7: add 5 batteries on the map that respawn when collected, the score system (+10 per battery, +1 per second) and the HUD with score, lives, level and an arrow to the nearest battery."*
 
 **Test:**
 - [ ] 5 batteries are on the map; collecting one adds 10 and a new one appears elsewhere
+- [ ] No battery ever appears inside or touching an obstacle
 - [ ] The score also rises by 1 every second
 - [ ] The HUD stays fixed while the map scrolls
 - [ ] The edge arrow points to the nearest battery when none is on screen
@@ -183,11 +203,11 @@ git pull
 
 ---
 
-## Step 7 — End screen
+## Step 8 — End screen
 
 **Goal:** a proper game-over screen (requirement 8).
 
-**Prompt:** *"Step 7: make the game-over screen show final score, best score and level, with R/Enter to play again and Esc/Q to exit."*
+**Prompt:** *"Step 8: make the game-over screen show final score, best score and level, with R/Enter to play again and Esc/Q to exit."*
 
 **Test:**
 - [ ] Final score, best score of the session and level are shown
@@ -198,7 +218,7 @@ git pull
 
 ---
 
-## Step 8 — Increasing difficulty *(feature branch + Pull Request)*
+## Step 9 — Increasing difficulty *(feature branch + Pull Request)*
 
 **Goal:** the game gets harder over time (requirement 9).
 
@@ -206,38 +226,38 @@ git pull
 git switch -c feature/difficulty
 ```
 
-**Prompt:** *"Step 8: add levels every 50 points — drones get 10% faster, a new drone joins, and from level 4 some drones chase the robot when it's nearby."*
+**Prompt:** *"Step 9: add levels every 50 points — drones get 10% faster, a new drone joins, and from level 4 some drones chase the robot when it's nearby."*
 
 **Test:**
 - [ ] The level number in the HUD goes up every 50 points
 - [ ] Drones are visibly faster at higher levels and their number grows
-- [ ] At level 4+ some drones follow the robot when it comes close
+- [ ] At level 4+ some drones follow the robot when it comes close, and obstacles block them
 - [ ] The game still runs smoothly (no stutter with many drones)
 
 **Commit:** `feat: add levels and increasing difficulty`, then push and merge with a Pull Request
-into `Game`, exactly like in step 5 (`git push -u origin feature/difficulty`, PR, `git switch Game`, `git pull`).
+into `Game`, exactly like in step 6 (`git push -u origin feature/difficulty`, PR, `git switch Game`, `git pull`).
 
 ---
 
-## Step 9 — Polish *(optional)*
+## Step 10 — Polish *(optional)*
 
 **Goal:** nicer feel, if time allows.
 
-**Prompt:** *"Step 9: add pause with P, a minimap in the corner, and small visual touches."*
+**Prompt:** *"Step 10: add pause with P, a minimap in the corner, and small visual touches."*
 
 **Test:**
 - [ ] P pauses and resumes; nothing moves while paused
-- [ ] The minimap shows the robot, batteries and drones in the right places
+- [ ] The minimap shows the obstacles, robot, batteries and drones in the right places
 
 **Commit:** `feat: add pause, minimap and visual polish`
 
 ---
 
-## Step 10 — README and requirements
+## Step 11 — README and requirements
 
 **Goal:** a README that lets another developer install, run and play the game (brief item F).
 
-**Prompt:** *"Step 10: write the full README.md and add requirements.txt."*
+**Prompt:** *"Step 11: write the full README.md and add requirements.txt."*
 
 Take a screenshot of the game (Win + Shift + S), save it as `docs/screenshot.png`, and tell the AI
 so it can include it in the README.
@@ -250,7 +270,7 @@ so it can include it in the README.
 
 ---
 
-## Step 11 — Delivery
+## Step 12 — Delivery
 
 **Goal:** everything handed in before class on Friday.
 
@@ -272,3 +292,4 @@ so it can include it in the README.
 | Version | Date | Change |
 |---|---|---|
 | v1 | 2026-10-14 | Initial work plan: 12 steps over three sessions. |
+| v2 | 2026-10-14 | New step 4 (obstacles); later steps renumbered 5–12. Obstacle checks added to the drone, battery, difficulty and minimap tests. Step 0 done. |

@@ -151,3 +151,46 @@ robot move, and add an easy-to-follow work plan to the repository.
 **Files changed:** `docs/GAME_PLAN.md`, `docs/WORK_PLAN.md`, `docs/GUIDELINES.md`, `README.md`, `docs/LOGBOOK.md`
 
 **Suggested commit:** `docs: add work plan, big map and camera design`
+
+**Git actions (student):** `70f47fa` "docs: add work plan, big map and camera design" on `main`; created the
+`Game` and `ROS` branches and pushed both to GitHub (step 0 of the work plan).
+
+---
+
+## Entry 005 — 2026-10-14 — Code plan and obstacles on the map
+
+**Prompt (verbatim):**
+> OK lets start on step one, make a plan of the code. i would like  the map to have some obstacles instead of being empty
+
+**Intent:** Before writing any code, plan the structure of `game.py` in detail, and add solid
+obstacles to the map so the factory floor isn't empty.
+
+**What the AI did:**
+- Checked the repo state (read-only): `Game` and `ROS` exist locally and on GitHub, so step 0 is
+  done. Found that `HEAD` points to `GAME` (upper case) instead of `Game`, and told the student how to fix it.
+- Updated `docs/GAME_PLAN.md` to v3:
+  - added obstacles (machines, crates, conveyor belts, pillars) to the concept, world, gameplay and
+    requirements mapping, and removed them from the stretch goals;
+  - expanded section 8 into a full code plan: file layout, conventions, constants, obstacle design
+    and collision approach, classes with their data and methods, one frame of the game loop, and
+    which work-plan step adds which code.
+- Updated `docs/WORK_PLAN.md` to v2: new step 4 "Obstacles" with its prompt, tests and commit;
+  later steps renumbered 5–12; obstacle checks added to the drone, battery, difficulty and minimap
+  tests; step 0 ticked.
+
+**Decisions:**
+- Obstacles become part of the core game instead of a stretch goal — the student wants a map
+  that isn't empty, and they make the big map more interesting to explore.
+- Fixed, hand-designed layout instead of random placement — it's always fair (no trapped areas),
+  gives landmarks for finding your way, and is easy to test.
+- Gaps of at least 120 px between obstacles — the robot (40 px) and drones (32 px) never get stuck.
+- "Move one axis, then fix it" collision — simple, and the robot slides along walls instead of sticking.
+- Drones bounce off obstacles and chasing drones are blocked by them — hiding behind machines
+  becomes a tactic without any path-finding.
+- Obstacles get their own step (4) instead of being added to step 3 — one feature per prompt, and
+  `game.py` stays runnable after each step.
+- No code yet — the student asked for a plan first; step 1 is written in the next prompt.
+
+**Files changed:** `docs/GAME_PLAN.md`, `docs/WORK_PLAN.md`, `docs/LOGBOOK.md`
+
+**Suggested commit:** `docs: add code plan and obstacles to the game design`
