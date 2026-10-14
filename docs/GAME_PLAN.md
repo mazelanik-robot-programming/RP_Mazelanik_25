@@ -1,6 +1,6 @@
 # Game Plan — *Robo Rescue: Battery Run*
 
-**Version:** v4.2 (2026-10-15) · **Status:** concept agreed; code plan ready; movement scheme to be confirmed
+**Version:** v4.3 (2026-10-15) · **Status:** concept agreed; code plan ready; movement scheme to be confirmed
 
 This document describes **what** the game is. **How and when** it gets built, step by step,
 is in [WORK_PLAN.md](WORK_PLAN.md).
@@ -59,7 +59,7 @@ added later as an optional second control mode.
 | **Drones** | Red quad-rotor drones. They start spread over the map, never close to the robot. Each one has three behaviours: **patrol** — fly straight and bounce off walls and obstacles; **chase** — when the robot is within 350 px and no obstacle blocks the view, fly straight at it (a yellow "!" appears); **search** — when the robot gets away (more than 500 px, or hidden behind an obstacle), fly to where it was last seen and look around for 3 s (a white "?"), then patrol again. Chasing drones are slower than the robot, so you can outrun them. Touching one costs a life, and that drone backs off and ignores the robot for 2 s. |
 | **Lives** | 3. After a hit the robot blinks and is invincible for 1.5 s, so one collision can't take several lives. |
 | **Survival bonus** | **+1** point per second survived. |
-| **Levels** | Every 50 points: drones speed up by 10% and a new drone joins. The chase speed never goes above 95 % of the robot's speed, so escaping stays possible. |
+| **Levels** | Every 50 points (level = 1 + score ÷ 50): all drones speed up by 10 % and a new drone joins (up to 15), and "Level N" flashes on screen. Drone speeds never go above 95 % of the robot's speed (247 px/s): the chase speed reaches it at level 5, the patrol speed at level 8, so escaping stays possible. |
 
 ## 5. Controls
 
@@ -145,7 +145,7 @@ The whole game is one file (assignment requirement), split into clearly marked s
 | Spawning | `SPAWN_SAFE_DISTANCE = 400` (drones/batteries never appear this close to the robot) · `SPAWN_MARGIN = 20` (gap kept from obstacles) |
 | Batteries, score | `BATTERY_COUNT = 5` · `BATTERY_SIZE = 32` · `BATTERY_SPACING = 300` · `BATTERY_PULSE_SPEED = 4` · `BATTERY_POINTS = 10` · `SURVIVAL_POINTS_PER_SECOND = 1` · `POPUP_TIME = 0.8` · `POPUP_RISE = 40` · colour `BATTERY_DARK` |
 | HUD | `HUD_HEIGHT = 44` · `HUD_ALPHA = 150` · `ARROW_MARGIN = 34` · `ARROW_SIZE = 14` |
-| Levels | `POINTS_PER_LEVEL = 50` · `LEVEL_SPEED_FACTOR = 1.10` |
+| Levels | `POINTS_PER_LEVEL = 50` · `LEVEL_SPEED_FACTOR = 1.10` · `DRONE_MAX_SPEED = 0.95 * PLAYER_SPEED` · `DRONE_MAX_COUNT = 15` · `LEVEL_BANNER_TIME = 1.5` |
 
 ### 8.3 Obstacles
 
@@ -215,9 +215,9 @@ The real layout is the `OBSTACLES` list in `game.py` (checked by a script for th
 | `Camera` | `offset` (top-left corner of the view on the map) | `snap(target)` jumps to the target · `update(target, dt)` moves part of the way towards the target, frame-rate independent (the target position is clamped to the world) · `view` (the visible part of the map as a `Rect`) · `to_screen(rect or point)` · `can_see(rect)` |
 | `Obstacle` | `rect`, `kind` | `draw(surface, camera)` calls one of `draw_machine()` (blinking panel lights), `draw_crates()` (one 80 px crate per cell of the stack), `draw_conveyor()` (stripes slide along the belt) or `draw_pillar()` (hazard-striped edge) |
 | `Player` | `pos`, `rect`, `facing` (angle), `lives`, `invincible_timer` | `update(dt, keys, bounds, obstacles)` reads the keys, normalises the direction (so diagonals aren't faster), turns `facing`, and calls `move(step, bounds, obstacles)`, which moves x and then y separately and stops at the edge of any obstacle · `hit()` loses a life unless invincible, returns `True` if it did · `draw(surface, camera)` square body, eyes and antenna placed with `cos`/`sin` of `facing`, blinks while invincible |
-| `Drone` | `pos`, `velocity`, `rect`, `state`, `facing`, `last_seen`, `search_timer`, `cooldown` | `update(dt, bounds, obstacles, player)` first decides (notice → chase; lost → search; search over → patrol), then moves · `can_see(target, obstacles)` range + line of sight · `fly_towards()` · `start_patrol()` · `back_off()` after a hit · `touches(rect)` circle-vs-rectangle test · `draw(surface, camera)` |
+| `Drone` | `pos`, `direction` (length 1, for patrolling), `patrol_speed`, `chase_speed`, `rect`, `state`, `facing`, `last_seen`, `search_timer`, `cooldown` | `set_level(level)` sets both speeds · `update(dt, bounds, obstacles, player)` first decides (notice → chase; lost → search; search over → patrol), then moves · `can_see(target, obstacles)` range + line of sight · `fly_towards()` · `start_patrol()` · `back_off()` after a hit · `touches(rect)` circle-vs-rectangle test · `draw(surface, camera)` |
 | `Battery` | `pos`, `rect` | `draw(surface, camera)` — yellow cell with a terminal and a lightning bolt, inside a pulsing ring |
-| `Game` | `screen`, `clock`, `fonts`, `state`, `camera`, `player`, `obstacles`, `drones`, `batteries`, `score`, `best_score` (kept between rounds), `new_best`, `level`, `survival_timer`, `popups` | `run()` the main loop · `reset()` new round · `handle_event(event)` · `update(dt)` · `draw()` · `spawn_drone()`, `spawn_battery()` · `check_collisions()` · `end_round()` · `collect_batteries()` · `update_level()` · `draw_world()`, `draw_hud()`, `draw_battery_arrow()`, `draw_welcome()`, `draw_pause()`, `draw_game_over()` |
+| `Game` | `screen`, `clock`, `fonts`, `state`, `camera`, `player`, `obstacles`, `drones`, `batteries`, `score`, `best_score` (kept between rounds), `new_best`, `level`, `level_banner_timer`, `survival_timer`, `popups` | `run()` the main loop · `reset()` new round · `handle_event(event)` · `update(dt)` · `draw()` · `spawn_drone()`, `spawn_battery()` · `check_collisions()` · `end_round()` · `collect_batteries()` · `update_level()` · `draw_world()`, `draw_hud()`, `draw_battery_arrow()`, `draw_level_banner()`, `draw_welcome()`, `draw_pause()`, `draw_game_over()` |
 
 ### 8.5 One frame of the game loop
 
@@ -254,7 +254,7 @@ pygame.display.flip()
 | 6 | `Drone` with patrol / chase / search, `move_and_collide()` (shared with the robot), `random_free_position()`, `hit()`, lives and the invincibility blink, a minimal lives display; the temporary Esc key is removed |
 | 7 | `Battery`, `spawn_battery()`, `collect_batteries()`, score, survival points, "+10" popups, `draw_hud()` (replaces step 6's minimal lives display), `draw_battery_arrow()`; `level` is shown but stays 1 until step 9 |
 | 8 | `end_round()` (best score and "new best"), the full `draw_game_over()` (score, best score, level, options); the score is frozen on the frame the last life is lost |
-| 9 | `update_level()`: faster drones (chase speed capped below the robot's), one more drone per level |
+| 9 | `update_level()`: every drone gets `set_level()` (10 % faster per level, capped at `DRONE_MAX_SPEED`), one more drone per level up to 15, `draw_level_banner()`; drones store a unit `direction` instead of a `velocity`, so a speed change applies at once |
 | 10 | Pause, minimap (with obstacles) |
 
 All drawing uses pygame shapes and the default font, so there are no asset files.
@@ -280,3 +280,4 @@ All drawing uses pygame shapes and the default font, so there are no asset files
 | v4 | 2026-10-15 | **Drones notice, chase and search from the start** (student's request), instead of only some drones chasing from level 4: patrol / chase / search behaviours with line of sight, chase slower than the robot, a 2 s cooldown after a hit. Levels now only add speed (chase capped at 95 % of the robot's) and drones. Shared `move_and_collide()` helper. Temporary Esc key removed. |
 | v4.1 | 2026-10-15 | Step 7 details: batteries spaced 300 px apart, "+10" popups, HUD bar layout (score left, level centre, lives right with empty slots), arrow only when no battery is on screen; new battery and HUD constants. |
 | v4.2 | 2026-10-15 | Step 8 details: `end_round()` updates the session best score and the "New best score!" flag (not shown on the first round); the score stops changing on the frame the last life is lost. |
+| v4.3 | 2026-10-15 | Step 9 details: both drone speeds capped at 95 % of the robot's (not only the chase speed), at most 15 drones, a "Level N" banner; `Drone` keeps a unit `direction` and per-level `patrol_speed` / `chase_speed`. |

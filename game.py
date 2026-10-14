@@ -13,7 +13,8 @@ factory floor with machines, crates, conveyors and pillars in the way, a camera
 that follows the robot, the welcome / playing / game over screens, security
 drones that patrol, chase the robot when they spot it, and search where they lost it,
 batteries to collect, the score and the HUD with an arrow to the nearest battery,
-and a game over screen with the final score, the best score and the level.
+a game over screen with the final score, the best score and the level, and levels:
+every 50 points the drones get faster and one more joins.
 """
 
 import math
@@ -136,7 +137,10 @@ ARROW_SIZE = 14
 
 # Levels
 POINTS_PER_LEVEL = 50
-LEVEL_SPEED_FACTOR = 1.10        # drones get 10% faster each level
+LEVEL_SPEED_FACTOR = 1.10        # drones get 10% faster each level...
+DRONE_MAX_SPEED = 0.95 * PLAYER_SPEED   # ...but never faster than this, so you can still escape
+DRONE_MAX_COUNT = 15             # one drone joins per level, up to this many
+LEVEL_BANNER_TIME = 1.5          # seconds the "Level N" message shows after a level up
 
 
 # ---------------------------------------------------------------------------
@@ -531,22 +535,29 @@ class Drone:
             last seen and look around for SEARCH_TIME seconds, then go back to patrolling.
     """
 
-    def __init__(self, x, y):
+    def __init__(self, x, y, level=1):
         self.pos = pygame.Vector2(x, y)
         self.rect = pygame.Rect(0, 0, 2 * DRONE_RADIUS, 2 * DRONE_RADIUS)
         self.rect.center = (round(x), round(y))
         self.last_seen = None            # where the robot was when the drone last saw it
         self.search_timer = 0.0
         self.cooldown = 0.0              # > 0 means the drone ignores the robot (just hit it)
+        self.set_level(level)
         self.start_patrol()
+
+    def set_level(self, level):
+        """Speed for this level: LEVEL_SPEED_FACTOR faster per level, never above DRONE_MAX_SPEED."""
+        factor = LEVEL_SPEED_FACTOR ** (level - 1)
+        self.patrol_speed = min(DRONE_SPEED * factor, DRONE_MAX_SPEED)
+        self.chase_speed = min(DRONE_CHASE_SPEED * factor, DRONE_MAX_SPEED)
 
     def start_patrol(self, direction=None):
         """Patrol in the given direction, or in a random one."""
         if direction is None or direction.length_squared() == 0:
             direction = random_direction()
         self.state = DRONE_PATROL
-        self.velocity = direction.normalize() * DRONE_SPEED
-        self.facing = math.atan2(self.velocity.y, self.velocity.x)
+        self.direction = direction.normalize()           # length 1; the speed comes from the level
+        self.facing = math.atan2(self.direction.y, self.direction.x)
 
     def can_see(self, target, obstacles):
         """True if target is in range and the straight line to it doesn't cross an obstacle."""
@@ -569,22 +580,23 @@ class Drone:
             self.search_timer = SEARCH_TIME
 
         if self.state == DRONE_CHASE:
-            self.fly_towards(player.pos, DRONE_CHASE_SPEED, dt, bounds, obstacles)
+            self.fly_towards(player.pos, self.chase_speed, dt, bounds, obstacles)
         elif self.state == DRONE_SEARCH:
             if self.pos.distance_to(self.last_seen) > 2:
-                self.fly_towards(self.last_seen, DRONE_SPEED, dt, bounds, obstacles)
+                self.fly_towards(self.last_seen, self.patrol_speed, dt, bounds, obstacles)
             else:
                 self.facing += SCAN_TURN_SPEED * dt          # arrived: look around
             self.search_timer -= dt
             if self.search_timer <= 0:
                 self.start_patrol()
         else:
-            hit_x, hit_y = move_and_collide(self.pos, self.rect, self.velocity * dt, bounds, obstacles)
+            step = self.direction * self.patrol_speed * dt
+            hit_x, hit_y = move_and_collide(self.pos, self.rect, step, bounds, obstacles)
             if hit_x:
-                self.velocity.x = -self.velocity.x               # bounce
+                self.direction.x = -self.direction.x             # bounce
             if hit_y:
-                self.velocity.y = -self.velocity.y
-            self.facing = math.atan2(self.velocity.y, self.velocity.x)
+                self.direction.y = -self.direction.y
+            self.facing = math.atan2(self.direction.y, self.direction.x)
 
     def fly_towards(self, target, speed, dt, bounds, obstacles):
         """Fly straight at target without overshooting it; slide along anything in the way."""
@@ -700,6 +712,11 @@ class Game:
 
     def reset(self):
         """Set up a fresh round: robot in the middle with full lives, new drones and batteries, score 0."""
+        self.score = 0
+        self.level = 1                   # set before the drones: new drones fly at the level's speed
+        self.level_banner_timer = 0.0    # > 0 while "Level N" is shown after a level up
+        self.survival_timer = 0.0        # seconds survived since the last survival point
+        self.popups = []                 # floating "+10" texts: [world position, seconds left]
         self.player = Player(WORLD_WIDTH / 2, WORLD_HEIGHT / 2)
         self.camera = Camera()
         self.camera.snap(self.player.pos)
@@ -707,10 +724,6 @@ class Game:
         self.batteries = []
         for _ in range(BATTERY_COUNT):
             self.batteries.append(self.spawn_battery())
-        self.score = 0
-        self.level = 1                   # levels arrive in step 9; the HUD already shows it
-        self.survival_timer = 0.0        # seconds survived since the last survival point
-        self.popups = []                 # floating "+10" texts: [world position, seconds left]
 
     def spawn_battery(self):
         """A new battery at a free spot away from the robot, and not bunched up with the others."""
@@ -725,7 +738,7 @@ class Game:
         """A new drone at a random free spot, far enough from the robot not to notice it at once."""
         spot = random_free_position(2 * DRONE_RADIUS, self.obstacles, self.bounds,
                                     self.player.pos, SPAWN_SAFE_DISTANCE)
-        return Drone(spot.x, spot.y)
+        return Drone(spot.x, spot.y, self.level)
 
     def run(self):
         """Main loop: one pass through it is one frame."""
@@ -772,10 +785,26 @@ class Game:
         while self.survival_timer >= 1:
             self.survival_timer -= 1
             self.score += SURVIVAL_POINTS_PER_SECOND
+        self.update_level()
 
+        self.level_banner_timer = max(0.0, self.level_banner_timer - dt)
         for popup in self.popups:
             popup[1] -= dt
         self.popups = [popup for popup in self.popups if popup[1] > 0]
+
+    def update_level(self):
+        """Every POINTS_PER_LEVEL points is a new level: all drones get faster and one more joins.
+
+        A while loop, because one battery can push the score past a level boundary by several
+        points, and in theory past more than one boundary.
+        """
+        while self.level < 1 + self.score // POINTS_PER_LEVEL:
+            self.level += 1
+            for drone in self.drones:
+                drone.set_level(self.level)
+            if len(self.drones) < DRONE_MAX_COUNT:
+                self.drones.append(self.spawn_drone())
+            self.level_banner_timer = LEVEL_BANNER_TIME
 
     def collect_batteries(self):
         """Touching a battery: +10 points, a floating "+10", and a new battery somewhere else."""
@@ -809,6 +838,7 @@ class Game:
         elif self.state == STATE_PLAYING:
             self.draw_battery_arrow()
             self.draw_hud()
+            self.draw_level_banner()
         elif self.state == STATE_GAME_OVER:
             self.draw_game_over()
         pygame.display.flip()
@@ -847,6 +877,14 @@ class Game:
             if i < self.player.lives:
                 pygame.draw.rect(self.screen, PURPLE, slot, border_radius=4)
             pygame.draw.rect(self.screen, PURPLE_LIGHT, slot, width=2, border_radius=4)
+
+    def draw_level_banner(self):
+        """After a level up, "Level N" shows below the HUD for a moment and fades out."""
+        if self.level_banner_timer <= 0:
+            return
+        image = self.heading_font.render(f"Level {self.level}", True, BATTERY_YELLOW)
+        image.set_alpha(round(255 * min(1.0, 2 * self.level_banner_timer / LEVEL_BANNER_TIME)))
+        self.screen.blit(image, image.get_rect(center=(SCREEN_WIDTH // 2, HUD_HEIGHT + 60)))
 
     def draw_battery_arrow(self):
         """If no battery is on screen, a yellow arrow at the screen edge points to the nearest one."""

@@ -1,6 +1,6 @@
 # Work Plan
 
-**Version:** v2.4 (2026-10-15) · **Deadline:** game working before class on **Friday 16 October 2026**
+**Version:** v2.5 (2026-10-15) · **Deadline:** game working before class on **Friday 16 October 2026**
 
 A step-by-step route from an empty `game.py` to the delivered project. Follow the steps in order
 and tick each box when it's done. The game design itself is in [GAME_PLAN.md](GAME_PLAN.md).
@@ -236,8 +236,8 @@ git switch -c feature/difficulty
 **Prompt:** *"Step 9: add levels every 50 points — drones get 10% faster (chase speed capped at 95% of the robot's) and a new drone joins."*
 
 **Test:**
-- [ ] The level number in the HUD goes up every 50 points
-- [ ] Drones are visibly faster at higher levels and their number grows
+- [ ] The level number in the HUD goes up every 50 points, and "Level N" flashes in yellow for a moment
+- [ ] Drones are visibly faster at higher levels and their number grows (one per level, up to 15)
 - [ ] Even at high levels you can still outrun a chasing drone (just barely)
 - [ ] The game still runs smoothly (no stutter with many drones)
 
@@ -304,3 +304,4 @@ so it can include it in the README.
 | v2.2 | 2026-10-15 | Drones chase and search from step 6 (student's request): step 6 tests extended; step 9 no longer adds chasing, only speed (chase capped below the robot) and more drones. |
 | v2.3 | 2026-10-15 | Step 7 tests: "+10" popup, HUD layout with empty life slots, arrow hides when a battery is visible. |
 | v2.4 | 2026-10-15 | Step 8 test for the best score and the "New best score!" message. |
+| v2.5 | 2026-10-15 | Step 9 tests: level banner and the 15-drone limit. |

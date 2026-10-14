@@ -643,3 +643,62 @@ of the session and the level, with R / Enter to play again and Esc / Q to exit (
 **Files changed:** `game.py`, `docs/GAME_PLAN.md`, `docs/WORK_PLAN.md`, `docs/LOGBOOK.md`
 
 **Suggested commit:** `feat: add game over screen with replay and exit`
+
+**Git actions (student):** `19c400d` "feat: add game over screen with replay and exit" on `Game`, pushed;
+then created the branch `feature/difficulty` for step 9.
+
+---
+
+## Entry 014 — 2026-10-15 — Step 9: levels and increasing difficulty
+
+**Prompt (verbatim):**
+> step 9
+
+**Intent:** Do step 9 of the work plan (requirement 9): a new level every 50 points, where the drones
+get 10 % faster (chase speed capped at 95 % of the robot's) and one more drone joins.
+
+**What the AI did:**
+- Checked the repo (read-only): on `feature/difficulty`, step 8 committed and pushed (`19c400d`).
+- Changed `game.py`:
+  - `Drone.set_level(level)`: patrol and chase speed = base × 1.1^(level − 1), both capped at
+    `DRONE_MAX_SPEED` (95 % of the robot's speed, 247 px/s); new drones take the level as an argument;
+  - drones now keep a unit `direction` instead of a `velocity`, and multiply it by `patrol_speed`
+    when they move, so a level up changes the speed of every drone at once, without a hack;
+  - `Game.update_level()`: level = 1 + score ÷ 50; on each level up every drone gets the new speed,
+    one new drone spawns far from the robot (up to 15), and "Level N" flashes below the HUD
+    (`draw_level_banner()`, fades out over 1.5 s); a `while` loop handles a battery crossing a boundary;
+  - `reset()` sets the level before spawning drones (they need it), and resets the banner.
+- Tested with a script outside the repo (29 checks, all passed). The main ones:
+  - **levels:** the level formula at ten scores; level 2 at 50 points with 7 drones, all exactly
+    10 % faster; jumping two levels at once adds two drones; the speed table for levels 1–20 matches
+    the formula and the cap; the drone count stops at 15 even at level 101;
+  - **speed:** a patrolling drone speeds up immediately after `set_level`, keeping its direction;
+  - **escaping:** at level 20 a chasing drone flies at exactly 247 px/s, and the robot still slowly
+    outruns it;
+  - **normal play:** 50 s of survival gives level 2 and the banner, which then disappears; a battery
+    that crosses 50 levels you up in the same frame;
+  - **game over and reset:** game over shows the level reached; R resets to level 1 with 6 base-speed drones;
+  - **endurance:** 6000 frames at level 9+ with 15 drones: nothing inside obstacles or outside the map,
+    no drone over the cap, about 0.6 ms per frame for update + draw.
+  Regression: the step 3 and 4 tests pass. The old step 6 test had to be adapted to the
+  `velocity` → `direction` rename and to drones joining mid-run; then only its known check of the
+  old top-left lives display fails. The expected failures from earlier steps remain (old game over
+  text in step 5, the "Score…" check in step 7), and step 8's test now sees "Level 3" for a score of
+  120, which is correct. I looked at a screenshot of the level-up banner.
+- Updated `docs/GAME_PLAN.md` to v4.3 and `docs/WORK_PLAN.md` to v2.5.
+
+**Decisions:**
+- **Cap both speeds, not only the chase speed** — otherwise at level 8+ a patrolling drone would fly
+  faster than the robot and then slow down when it starts chasing, which would look odd.
+- **At most 15 drones** — the map is 3 × 3 screens; more drones would fill it up and make the game
+  impossible rather than harder.
+- **"Level N" banner** — without it a level up is easy to miss, since the HUD number changes quietly.
+- **`direction` instead of `velocity`** — a cleaner way to change the speed: the first version needed
+  a `hasattr` check, which is confusing to read, so it was refactored before testing.
+- Difficulty curve: survival alone gives a level every 50 s; batteries make it faster. Drones are at
+  full speed from level 8, so after that only the number of drones keeps growing.
+- Not tested: playing with real key presses and how the difficulty feels — the student does that.
+
+**Files changed:** `game.py`, `docs/GAME_PLAN.md`, `docs/WORK_PLAN.md`, `docs/LOGBOOK.md`
+
+**Suggested commit:** `feat: add levels and increasing difficulty`
