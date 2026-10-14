@@ -1,6 +1,6 @@
 # Work Plan
 
-**Version:** v2 (2026-10-14) · **Deadline:** game working before class on **Friday 16 October 2026**
+**Version:** v2.1 (2026-10-15) · **Deadline:** game working before class on **Friday 16 October 2026**
 
 A step-by-step route from an empty `game.py` to the delivered project. Follow the steps in order
 and tick each box when it's done. The game design itself is in [GAME_PLAN.md](GAME_PLAN.md).
@@ -146,7 +146,9 @@ git switch Game
 **Test:**
 - [ ] The game opens on a title screen with instructions and "Press any key to start"
 - [ ] Pressing any key starts the game
-- [ ] Nothing moves before you press a key
+- [ ] The robot doesn't move before you press a key, even if you hold an arrow key (the factory lights and conveyors keep animating behind the title)
+- [ ] While playing, **Esc** shows the placeholder GAME OVER screen (a temporary way to reach it until lives exist in step 6)
+- [ ] On it, **R** or **Enter** starts a fresh round with the robot back in the middle; **Esc** or **Q** closes the game
 
 **Commit:** `feat: add welcome screen and game state machine`
 
@@ -293,3 +295,4 @@ so it can include it in the README.
 |---|---|---|
 | v1 | 2026-10-14 | Initial work plan: 12 steps over three sessions. |
 | v2 | 2026-10-14 | New step 4 (obstacles); later steps renumbered 5–12. Obstacle checks added to the drone, battery, difficulty and minimap tests. Step 0 done. |
+| v2.1 | 2026-10-15 | Step 5 tests extended: the temporary Esc key and the placeholder game over screen. |

@@ -1,6 +1,6 @@
 # Game Plan — *Robo Rescue: Battery Run*
 
-**Version:** v3.3 (2026-10-15) · **Status:** concept agreed; code plan ready; movement scheme to be confirmed
+**Version:** v3.4 (2026-10-15) · **Status:** concept agreed; code plan ready; movement scheme to be confirmed
 
 This document describes **what** the game is. **How and when** it gets built, step by step,
 is in [WORK_PLAN.md](WORK_PLAN.md).
@@ -70,6 +70,7 @@ added later as an optional second control mode.
 | P | Pause / resume |
 | R / Enter | Play again (end screen) |
 | Esc / Q | Exit (end screen) |
+| Esc *(temporary)* | During play: ends the round, until lives exist in step 6 (decide then whether to keep it) |
 
 ## 6. Screens (game states)
 
@@ -139,6 +140,7 @@ The whole game is one file (assignment requirement), split into clearly marked s
 | Colours | `PURPLE = (128, 0, 200)` (player) · `PURPLE_LIGHT` (robot trim) · `FLOOR`, `GRID`, `WALL`, `MARKING`, `HAZARD_YELLOW` · `MACHINE_GREY`, `MACHINE_DARK`, `CRATE_BROWN`, `CRATE_DARK`, `CONVEYOR_DARK`, `CONVEYOR_STRIPE`, `PILLAR_GREY` · `LIGHT_GREEN`, `LIGHT_RED`, `LIGHT_OFF` (machine lights) · `DRONE_RED` · `BATTERY_YELLOW` · `WHITE`, `BLACK` |
 | Player | `PLAYER_SIZE = 40` · `PLAYER_SPEED = 260` · `PLAYER_TURN_SPEED = 14` (radians per second) · `PLAYER_LIVES = 3` · `INVINCIBLE_TIME = 1.5` |
 | Camera | `CAMERA_SMOOTHING = 8` (higher = follows more tightly) |
+| Screens | `STATE_WELCOME`, `STATE_PLAYING`, `STATE_GAME_OVER` · `TITLE_FONT_SIZE = 110`, `HEADING_FONT_SIZE = 64`, `TEXT_FONT_SIZE = 34` · `OVERLAY_ALPHA = 170` (how dark the map is behind the text) · `PROMPT_BLINK_PERIOD = 500` (ms) · colour `TEXT_GREY` |
 | Obstacles | `CRATE_SIZE = 80` · `BLINK_PERIOD = 600` (ms) · `CONVEYOR_SPEED = 40` (px/s) · `CONVEYOR_STRIPE_WIDTH = 14` · `CONVEYOR_STRIPE_GAP = 26` |
 | Drones | `DRONE_RADIUS = 16` · `DRONE_SPEED = 150` · `DRONE_START_COUNT = 6` · `CHASE_RANGE = 350` |
 | Spawning | `SPAWN_SAFE_DISTANCE = 400` (drones/batteries never appear this close to the robot) · `SPAWN_MARGIN = 20` (gap kept from obstacles) |
@@ -245,10 +247,10 @@ pygame.display.flip()
 | 2 | `Player` (movement, facing, purple drawing), kept inside the window for now |
 | 3 | `Camera`, `build_floor()` (grid, painted markings, hazard-striped border walls); the robot is kept inside the map |
 | 4 | `OBSTACLES` layout, `Obstacle` class (drawn on top of the floor, only when in view), robot–obstacle collision with sliding, `MAX_DT` cap |
-| 5 | Game states, `draw_welcome()` |
+| 5 | Game states, `draw_welcome()`, a placeholder `draw_game_over()` and `reset()` (so the state machine can be tested end to end), fonts and the dimming overlay |
 | 6 | `Drone`, `random_free_position()`, drone bouncing, `hit()`, lives |
 | 7 | `Battery`, score, survival points, `draw_hud()`, `draw_battery_arrow()` |
-| 8 | `draw_game_over()`, `reset()`, best score |
+| 8 | Real `draw_game_over()` content (final score, best score, level); `reset()` also resets the score and level |
 | 9 | `update_level()`, chase mode |
 | 10 | Pause, minimap (with obstacles) |
 
@@ -271,3 +273,4 @@ All drawing uses pygame shapes and the default font, so there are no asset files
 | v3.1 | 2026-10-15 | Step 2 details: `PURPLE_LIGHT` and `PLAYER_TURN_SPEED` constants; `Player.update` takes the movement `bounds` (the window now, the map from step 3). |
 | v3.2 | 2026-10-15 | Step 3 details: the static map is pre-drawn once onto one surface (`build_floor()`) and the camera view is copied each frame; new constants `STRIPE_WIDTH`, `MARKING_WIDTH`, `MARKING`; `Camera` gets `snap()` and `view`. |
 | v3.3 | 2026-10-15 | Step 4 details: final layout of 24 obstacles (11.4 % of the map) kept in `OBSTACLES`; `Obstacle` has one draw method per kind (blinking lights, sliding conveyor stripes); `Player.move()` does the sliding collision; new `MAX_DT` cap on the time step; new colour and obstacle constants. |
+| v3.4 | 2026-10-15 | Step 5 details: states are the strings `STATE_WELCOME` / `STATE_PLAYING` / `STATE_GAME_OVER` checked in `handle_event`, `update` and `draw`; `Game.reset()` and a minimal game over screen arrive here (not in step 8) so the states can be tested; temporary Esc key ends a round until lives exist; the welcome screen draws the dimmed map with the robot on top. |

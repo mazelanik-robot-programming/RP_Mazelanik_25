@@ -387,3 +387,62 @@ pillars) on the map, and make the robot collide with them and slide along them.
 **Files changed:** `game.py`, `docs/GAME_PLAN.md`, `docs/LOGBOOK.md`
 
 **Suggested commit:** `feat: add obstacles that block the robot`
+
+**Git actions (student):** `41b4d17` "feat: add obstacles that block the robot" on `Game`.
+
+---
+
+## Entry 010 — 2026-10-15 — Step 5: welcome screen and game states
+
+**Prompt (verbatim):**
+> ok, step 5
+
+**Intent:** Do step 5 of the work plan: a welcome screen that waits for a key press (requirement 2),
+and the game states around it, including a placeholder game over state.
+
+**What the AI did:**
+- Checked the repo (read-only): on `Game`, steps 1–4 committed (`41b4d17`).
+- Added to `game.py`:
+  - the states `STATE_WELCOME`, `STATE_PLAYING` and `STATE_GAME_OVER`; the game starts in WELCOME;
+  - `handle_event()` now depends on the state: any key press starts the game; Esc during play ends
+    the round (placeholder); on the game over screen R / Enter starts a fresh round and Esc / Q exits;
+  - `update()` only moves anything while PLAYING, so the robot and camera stay still on the other screens;
+  - `draw()` is split into `draw_world()`, `draw_welcome()` and `draw_game_over()`; the welcome screen
+    shows the dimmed map with the title "ROBO RESCUE / Battery Run", the robot still bright in the
+    middle, a one-line story, the controls and a blinking "Press any key to start";
+  - `reset()` (fresh round: robot in the middle, camera on it), fonts, a dimming overlay and `draw_text()`.
+- Tested with a script outside the repo (46 checks, all passed):
+  - the robot and camera don't move on the welcome screen even with arrow keys held, and 2 s with no
+    key keeps it there;
+  - nine different keys start the game, but key release, mouse click and mouse move don't;
+  - R / Enter / Q / Space do nothing during play; Esc ends the round; nothing moves on the game over screen;
+  - R, Enter and keypad Enter each give a fresh, playable round; Esc and Q exit; closing the window works;
+  - the text fits on screen, doesn't overlap or cover the robot, the prompt blinks, the map is dimmed
+    while the robot stays full purple;
+  - a real loop run with posted key events goes welcome → playing → game over → playing → game over → exit.
+  I also looked at screenshots of the welcome and game over screens.
+- Updated `docs/GAME_PLAN.md` to v3.4 and `docs/WORK_PLAN.md` to v2.1 (step 5 test list).
+- Found that my earlier "line ending" checks were wrong (Git Bash's `grep` hides carriage returns).
+  Real state: `game.py`, `GAME_PLAN.md` and `WORK_PLAN.md` use LF, `LOGBOOK.md`, `GUIDELINES.md` and
+  `README.md` use CRLF, and Git stores everything as LF (`core.autocrlf=true`), so the repository is
+  unaffected. `GAME_PLAN.md` had 5 stray CRLF lines from my scripted edits; I normalised them.
+  The Git warnings "LF will be replaced by CRLF" are normal on this setup.
+
+**Decisions:**
+- A temporary **Esc key during play** reaches the game over state — without it the placeholder
+  screen couldn't be tested before lives exist (step 6). It's documented as temporary in the plan and
+  the controls; step 6 will make "0 lives" the real way in, and we decide then whether Esc stays.
+- `reset()` and a minimal game over screen (R / Enter, Esc / Q) are in this step, not step 8 — the
+  states would otherwise be a dead end. Step 8 only fills in the score, best score and level.
+- Welcome screen draws the dimmed map and the robot on top instead of a plain background — the first
+  thing the player sees is the factory they will play in.
+- The factory lights and conveyors keep animating on the welcome and game over screens — it makes the
+  screens feel alive. The step 5 test now says that "nothing moves" means the robot.
+- Any key starts the game, including Esc and modifier keys; mouse clicks and key releases don't — it
+  follows the plan ("any key") and avoids starting by accident.
+- No pause state yet — the plan puts it in step 10.
+- Not tested: real key presses and the look on a real monitor; the student does that.
+
+**Files changed:** `game.py`, `docs/GAME_PLAN.md`, `docs/WORK_PLAN.md`, `docs/LOGBOOK.md`
+
+**Suggested commit:** `feat: add welcome screen and game state machine`

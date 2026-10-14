@@ -9,8 +9,8 @@ Run it with:  python game.py
 
 Work in progress, built step by step (see docs/WORK_PLAN.md): so far the window,
 the game loop, the purple robot you drive with the arrow keys or WASD, and the big
-factory floor with machines, crates, conveyors and pillars in the way, and a camera
-that follows the robot.
+factory floor with machines, crates, conveyors and pillars in the way, a camera
+that follows the robot, and the welcome / playing / game over screens.
 """
 
 import math
@@ -28,6 +28,18 @@ SCREEN_WIDTH, SCREEN_HEIGHT = 800, 600
 FPS = 60
 MAX_DT = 0.05                    # longest time step allowed (s), so one slow frame can't make things jump through walls
 TITLE = "Robo Rescue: Battery Run"
+
+# Game states
+STATE_WELCOME = "welcome"
+STATE_PLAYING = "playing"
+STATE_GAME_OVER = "game over"
+
+# Text and screens
+TITLE_FONT_SIZE = 110
+HEADING_FONT_SIZE = 64
+TEXT_FONT_SIZE = 34
+OVERLAY_ALPHA = 170              # how strongly the map is dimmed behind the welcome / game over text (0-255)
+PROMPT_BLINK_PERIOD = 500        # milliseconds the "press any key" prompt stays on or off
 
 # World (the map is bigger than the screen)
 WORLD_WIDTH, WORLD_HEIGHT = 2400, 1800
@@ -57,6 +69,7 @@ LIGHT_OFF = (40, 44, 52)
 DRONE_RED = (220, 40, 40)
 BATTERY_YELLOW = (255, 220, 0)
 WHITE = (255, 255, 255)
+TEXT_GREY = (190, 195, 210)
 BLACK = (0, 0, 0)
 
 # Player
@@ -419,13 +432,24 @@ class Player:
 # ---------------------------------------------------------------------------
 
 class Game:
-    """Owns the window and runs the main loop."""
+    """Owns the window, runs the main loop and switches between the game states.
+
+    WELCOME --any key--> PLAYING --Esc (placeholder until lives exist)--> GAME_OVER
+    GAME_OVER --R / Enter--> PLAYING (a fresh round)      GAME_OVER --Esc / Q--> exit
+    """
 
     def __init__(self):
         self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
         pygame.display.set_caption(TITLE)
         self.clock = pygame.time.Clock()
         self.running = True
+
+        self.title_font = pygame.font.Font(None, TITLE_FONT_SIZE)     # None = pygame's built-in font
+        self.heading_font = pygame.font.Font(None, HEADING_FONT_SIZE)
+        self.text_font = pygame.font.Font(None, TEXT_FONT_SIZE)
+        self.overlay = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))  # see-through black layer
+        self.overlay.fill(BLACK)
+        self.overlay.set_alpha(OVERLAY_ALPHA)
 
         self.floor = build_floor().convert()   # convert() makes copying it to the screen fast
 
@@ -434,6 +458,12 @@ class Game:
                                   WORLD_WIDTH - 2 * WALL_THICKNESS,
                                   WORLD_HEIGHT - 2 * WALL_THICKNESS)
         self.obstacles = [Obstacle(*data) for data in OBSTACLES]
+
+        self.reset()
+        self.state = STATE_WELCOME
+
+    def reset(self):
+        """Set up a fresh round: robot back in the middle of the map, camera on it."""
         self.player = Player(WORLD_WIDTH / 2, WORLD_HEIGHT / 2)
         self.camera = Camera()
         self.camera.snap(self.player.pos)
@@ -452,27 +482,72 @@ class Game:
             self.draw()
 
     def handle_event(self, event):
-        """React to a single event (closing the window, key presses, ...)."""
+        """React to a single event. What a key press means depends on the current state."""
         if event.type == pygame.QUIT:
             self.running = False
+        elif event.type == pygame.KEYDOWN:
+            if self.state == STATE_WELCOME:
+                self.state = STATE_PLAYING                      # any key starts the game
+            elif self.state == STATE_PLAYING:
+                if event.key == pygame.K_ESCAPE:
+                    self.state = STATE_GAME_OVER                # placeholder: lives will end the game in step 6
+            elif self.state == STATE_GAME_OVER:
+                if event.key in (pygame.K_r, pygame.K_RETURN, pygame.K_KP_ENTER):
+                    self.reset()
+                    self.state = STATE_PLAYING
+                elif event.key in (pygame.K_ESCAPE, pygame.K_q):
+                    self.running = False
 
     def update(self, dt):
-        """Advance the game by dt seconds.
-
-        Later this will also move the drones and check collisions.
-        """
+        """Advance the game by dt seconds. Only the PLAYING state moves anything."""
+        if self.state != STATE_PLAYING:
+            return
         self.player.update(dt, pygame.key.get_pressed(), self.bounds, self.obstacles)
         self.camera.update(self.player.pos, dt)    # after the player, so it follows the new position
 
     def draw(self):
         """Draw the whole frame, then show it on the screen."""
-        # Map layer: copy the part of the floor the camera sees, then draw things on top of it.
+        self.draw_world()
+        if self.state == STATE_WELCOME:
+            self.draw_welcome()
+        elif self.state == STATE_GAME_OVER:
+            self.draw_game_over()
+        pygame.display.flip()
+
+    def draw_world(self):
+        """Map layer: copy the part of the floor the camera sees, then draw things on top of it."""
         self.screen.blit(self.floor, (0, 0), self.camera.view)
         for obstacle in self.obstacles:
             if self.camera.can_see(obstacle.rect):      # skip the ones off screen
                 obstacle.draw(self.screen, self.camera)
         self.player.draw(self.screen, self.camera)
-        pygame.display.flip()
+
+    def draw_text(self, text, font, colour, centre):
+        """Draw text centred on a screen position (not shifted by the camera)."""
+        image = font.render(text, True, colour)
+        rect = image.get_rect(center=centre)
+        self.screen.blit(image, rect)
+        return rect
+
+    def draw_welcome(self):
+        """Title, short instructions and a blinking prompt over the dimmed map."""
+        middle = SCREEN_WIDTH // 2
+        self.screen.blit(self.overlay, (0, 0))
+        self.player.draw(self.screen, self.camera)      # keep the robot bright in the middle
+        self.draw_text("ROBO RESCUE", self.title_font, PURPLE_LIGHT, (middle, 110))
+        self.draw_text("Battery Run", self.heading_font, BATTERY_YELLOW, (middle, 180))
+        self.draw_text("Collect batteries and dodge the security drones.", self.text_font, WHITE, (middle, 400))
+        self.draw_text("Arrow keys or WASD to move", self.text_font, TEXT_GREY, (middle, 445))
+        if pygame.time.get_ticks() // PROMPT_BLINK_PERIOD % 2 == 0:
+            self.draw_text("Press any key to start", self.heading_font, WHITE, (middle, 530))
+
+    def draw_game_over(self):
+        """Placeholder game over screen; step 8 adds the score and level."""
+        middle = SCREEN_WIDTH // 2
+        self.screen.blit(self.overlay, (0, 0))
+        self.draw_text("GAME OVER", self.title_font, DRONE_RED, (middle, 200))
+        self.draw_text("R or Enter: play again", self.text_font, WHITE, (middle, 340))
+        self.draw_text("Esc or Q: exit", self.text_font, WHITE, (middle, 385))
 
 
 # ---------------------------------------------------------------------------
