@@ -279,3 +279,53 @@ direction it moves (work plan step 2).
 **Files changed:** `game.py`, `docs/GAME_PLAN.md`, `docs/LOGBOOK.md`
 
 **Suggested commit:** `feat: add purple robot with keyboard movement`
+
+**Git actions (student):** `a65d419` "feat: add purple robot with keyboard movement" on `Game` (steps 1 and 2 together).
+
+---
+
+## Entry 008 — 2026-10-15 — Step 3: big map and camera
+
+**Prompt (verbatim):**
+> ok, next step
+
+**Intent:** Do step 3 of the work plan: the 2400 × 1800 map with grid and border walls, and a
+camera that smoothly follows the robot and stops at the map edges.
+
+**What the AI did:**
+- Checked the repo (read-only): on `Game`, steps 1–2 committed as `a65d419`.
+- Added to `game.py`:
+  - `build_floor()` draws the whole static map once at startup onto a 2400 × 1800 surface: floor,
+    80 px tile grid, two painted rings in the middle (where the robot starts), dashed lanes that
+    split the map into thirds, and 40 px hazard-striped border walls (helpers `draw_hazard_stripes()`
+    and `draw_dashed_line()`);
+  - `class Camera` with `snap()`, `update()`, `view`, `to_screen()` and `can_see()`;
+  - the constants `STRIPE_WIDTH`, `MARKING_WIDTH` and `MARKING`.
+- Changed `Player.draw()` to draw through the camera, and `Game`: the robot now starts at the centre
+  of the map, `bounds` is the map inside the walls, `update()` moves the camera after the robot, and
+  `draw()` copies the camera's part of the floor to the screen and then draws the robot.
+- Tested with a script outside the repo (37 checks, all passed):
+  - the camera stays inside the map and stops exactly at all four corners;
+  - the robot stops at the walls and sits off-centre in the corners;
+  - the camera trails about 30 px behind a moving robot, never moves faster than the robot, catches up
+    when it stops, and gives the same result at 30 and 60 FPS;
+  - `to_screen`/`can_see` work, the wall stripes appear on all four walls and don't leak into the floor;
+  - drawing a frame is cheap, and the map builds in about 10 ms.
+  I also took screenshots at the start, in two corners and mid-map, and looked at them.
+- Updated `docs/GAME_PLAN.md` to v3.2 (map section, new constants, `Camera` methods, frame description).
+
+**Decisions:**
+- The static map is pre-drawn once onto one big surface and each frame only the camera's 800 × 600
+  window is copied — simple and very fast, and it avoids redrawing the grid, rings, lanes and striped walls every frame.
+  Obstacles (step 4) will be drawn on top, because they need to animate (blinking lights).
+- Camera smoothing uses `1 - exp(-CAMERA_SMOOTHING * dt)` — the follow feels the same at any frame
+  rate. With the value 8 it trails about 30 px behind at full speed: noticeable but not annoying.
+- The camera's position is rounded to whole pixels when drawing (`view`) — avoids shimmering lines on the grid.
+- Painted rings and lanes as landmarks — the plan asked for "floor markings so you can tell where you are".
+- The map height (1800) isn't a multiple of the tile size (80), so the bottom row of grid tiles is
+  half a tile — hidden under the wall stripes, so left as is.
+- Not tested: real key presses and the look on a real monitor; the student does that.
+
+**Files changed:** `game.py`, `docs/GAME_PLAN.md`, `docs/LOGBOOK.md`
+
+**Suggested commit:** `feat: add scrolling map and smooth-follow camera`

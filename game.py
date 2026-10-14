@@ -8,7 +8,8 @@ robot across a map bigger than the screen.
 Run it with:  python game.py
 
 Work in progress, built step by step (see docs/WORK_PLAN.md): so far the window,
-the game loop and the purple robot you drive with the arrow keys or WASD.
+the game loop, the purple robot you drive with the arrow keys or WASD, and the big
+factory floor with a camera that follows the robot.
 """
 
 import math
@@ -30,6 +31,8 @@ TITLE = "Robo Rescue: Battery Run"
 WORLD_WIDTH, WORLD_HEIGHT = 2400, 1800
 WALL_THICKNESS = 40
 TILE_SIZE = 80
+STRIPE_WIDTH = 20                # width of one hazard stripe on the border walls
+MARKING_WIDTH = 6                # width of the painted lines on the floor
 
 # Colours (R, G, B)
 PURPLE = (128, 0, 200)           # the player robot
@@ -37,6 +40,7 @@ PURPLE_LIGHT = (190, 120, 245)   # robot trim: outline and antenna
 FLOOR = (30, 32, 40)
 GRID = (42, 45, 56)
 WALL = (70, 74, 88)
+MARKING = (78, 70, 30)           # painted lines on the floor
 HAZARD_YELLOW = (240, 200, 20)
 MACHINE_GREY = (120, 125, 135)
 CRATE_BROWN = (150, 105, 60)
@@ -88,6 +92,120 @@ def clamp(value, low, high):
 
 
 # ---------------------------------------------------------------------------
+# Map
+# The floor, grid, painted markings and border walls never change, so they are
+# drawn once onto one big surface. Each frame only the part the camera sees is copied.
+# ---------------------------------------------------------------------------
+
+def draw_hazard_stripes(surface, rect):
+    """Fill rect with diagonal yellow-and-grey hazard stripes."""
+    surface.fill(WALL, rect)
+    surface.set_clip(rect)
+    for left in range(rect.left - rect.height, rect.right, 2 * STRIPE_WIDTH):
+        pygame.draw.polygon(surface, HAZARD_YELLOW, [
+            (left, rect.bottom),
+            (left + STRIPE_WIDTH, rect.bottom),
+            (left + STRIPE_WIDTH + rect.height, rect.top),
+            (left + rect.height, rect.top),
+        ])
+    surface.set_clip(None)
+
+
+def draw_dashed_line(surface, colour, start, end, dash=60, gap=40):
+    """Draw a dashed line between two points (like lane markings on a factory floor)."""
+    start, end = pygame.Vector2(start), pygame.Vector2(end)
+    direction = (end - start).normalize()
+    length = start.distance_to(end)
+    travelled = 0
+    while travelled < length:
+        dash_end = min(travelled + dash, length)
+        pygame.draw.line(surface, colour, start + direction * travelled,
+                         start + direction * dash_end, MARKING_WIDTH)
+        travelled += dash + gap
+
+
+def build_floor():
+    """Return a WORLD_WIDTH x WORLD_HEIGHT surface with the whole static map on it."""
+    floor = pygame.Surface((WORLD_WIDTH, WORLD_HEIGHT))
+    floor.fill(FLOOR)
+
+    # Tile grid
+    for x in range(0, WORLD_WIDTH, TILE_SIZE):
+        pygame.draw.line(floor, GRID, (x, 0), (x, WORLD_HEIGHT))
+    for y in range(0, WORLD_HEIGHT, TILE_SIZE):
+        pygame.draw.line(floor, GRID, (0, y), (WORLD_WIDTH, y))
+
+    # Painted markings so you can tell where you are: a ring in the middle (where the
+    # robot starts) and dashed lanes that split the map into thirds.
+    centre = (WORLD_WIDTH // 2, WORLD_HEIGHT // 2)
+    pygame.draw.circle(floor, MARKING, centre, 150, MARKING_WIDTH)
+    pygame.draw.circle(floor, MARKING, centre, 60, MARKING_WIDTH)
+    for y in (WORLD_HEIGHT // 3, 2 * WORLD_HEIGHT // 3):
+        draw_dashed_line(floor, MARKING, (WALL_THICKNESS, y), (WORLD_WIDTH - WALL_THICKNESS, y))
+    for x in (WORLD_WIDTH // 3, 2 * WORLD_WIDTH // 3):
+        draw_dashed_line(floor, MARKING, (x, WALL_THICKNESS), (x, WORLD_HEIGHT - WALL_THICKNESS))
+
+    # Border walls
+    for wall in (
+        pygame.Rect(0, 0, WORLD_WIDTH, WALL_THICKNESS),                              # top
+        pygame.Rect(0, WORLD_HEIGHT - WALL_THICKNESS, WORLD_WIDTH, WALL_THICKNESS),  # bottom
+        pygame.Rect(0, 0, WALL_THICKNESS, WORLD_HEIGHT),                             # left
+        pygame.Rect(WORLD_WIDTH - WALL_THICKNESS, 0, WALL_THICKNESS, WORLD_HEIGHT),  # right
+    ):
+        draw_hazard_stripes(floor, wall)
+
+    return floor
+
+
+# ---------------------------------------------------------------------------
+# Camera
+# ---------------------------------------------------------------------------
+
+class Camera:
+    """A screen-sized window onto the map that follows a target smoothly.
+
+    Everything in the game has a position on the map (world coordinates). The camera
+    stores which map point is at the top-left corner of the screen; things are drawn at
+    "world position minus that corner". The camera never leaves the map.
+    """
+
+    def __init__(self):
+        self.offset = pygame.Vector2(0, 0)
+
+    def target_offset(self, target):
+        """The offset that would put target in the middle of the screen, kept inside the map."""
+        return pygame.Vector2(
+            clamp(target[0] - SCREEN_WIDTH / 2, 0, WORLD_WIDTH - SCREEN_WIDTH),
+            clamp(target[1] - SCREEN_HEIGHT / 2, 0, WORLD_HEIGHT - SCREEN_HEIGHT),
+        )
+
+    def snap(self, target):
+        """Jump straight to target (used when a round starts)."""
+        self.offset = self.target_offset(target)
+
+    def update(self, target, dt):
+        """Move part of the way towards target. Using exp() makes this frame-rate independent."""
+        blend = 1 - math.exp(-CAMERA_SMOOTHING * dt)
+        self.offset += (self.target_offset(target) - self.offset) * blend
+
+    @property
+    def view(self):
+        """The part of the map on screen, as a Rect in world coordinates (whole pixels)."""
+        return pygame.Rect(round(self.offset.x), round(self.offset.y), SCREEN_WIDTH, SCREEN_HEIGHT)
+
+    def to_screen(self, thing):
+        """Convert a world Rect or point to screen coordinates."""
+        view = self.view
+        if isinstance(thing, pygame.Rect):
+            return thing.move(-view.x, -view.y)
+        return pygame.Vector2(thing) - view.topleft
+
+    def can_see(self, rect):
+        """True if any part of the world Rect is on screen (so it is worth drawing)."""
+        return self.view.colliderect(rect)
+
+
+# ---------------------------------------------------------------------------
 # Player
 # ---------------------------------------------------------------------------
 
@@ -134,9 +252,10 @@ class Player:
         max_step = PLAYER_TURN_SPEED * dt
         self.facing = (self.facing + clamp(difference, -max_step, max_step)) % math.tau
 
-    def draw(self, surface):
+    def draw(self, surface, camera):
         """Draw the robot: antenna, rounded purple body, then eyes looking ahead."""
-        centre = pygame.Vector2(self.rect.center)
+        body = camera.to_screen(self.rect)
+        centre = pygame.Vector2(body.center)
         forward = pygame.Vector2(math.cos(self.facing), math.sin(self.facing))
         side = pygame.Vector2(-forward.y, forward.x)
 
@@ -145,8 +264,8 @@ class Player:
         pygame.draw.line(surface, PURPLE_LIGHT, centre, tip, 3)
         pygame.draw.circle(surface, PURPLE_LIGHT, tip, 4)
 
-        pygame.draw.rect(surface, PURPLE, self.rect, border_radius=8)
-        pygame.draw.rect(surface, PURPLE_LIGHT, self.rect, width=2, border_radius=8)
+        pygame.draw.rect(surface, PURPLE, body, border_radius=8)
+        pygame.draw.rect(surface, PURPLE_LIGHT, body, width=2, border_radius=8)
 
         for eye_side in (-1, 1):
             eye = centre + forward * 4 + side * (9 * eye_side)
@@ -167,9 +286,15 @@ class Game:
         self.clock = pygame.time.Clock()
         self.running = True
 
-        # The area the robot may move in. For now it is the window; the map comes in step 3.
-        self.bounds = pygame.Rect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT)
-        self.player = Player(SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2)
+        self.floor = build_floor().convert()   # convert() makes copying it to the screen fast
+
+        # The area the robot may move in: the whole map except the border walls.
+        self.bounds = pygame.Rect(WALL_THICKNESS, WALL_THICKNESS,
+                                  WORLD_WIDTH - 2 * WALL_THICKNESS,
+                                  WORLD_HEIGHT - 2 * WALL_THICKNESS)
+        self.player = Player(WORLD_WIDTH / 2, WORLD_HEIGHT / 2)
+        self.camera = Camera()
+        self.camera.snap(self.player.pos)
 
     def run(self):
         """Main loop: one pass through it is one frame."""
@@ -191,14 +316,16 @@ class Game:
     def update(self, dt):
         """Advance the game by dt seconds.
 
-        Later this will also move the drones and the camera and check collisions.
+        Later this will also move the drones and check collisions.
         """
         self.player.update(dt, pygame.key.get_pressed(), self.bounds)
+        self.camera.update(self.player.pos, dt)    # after the player, so it follows the new position
 
     def draw(self):
         """Draw the whole frame, then show it on the screen."""
-        self.screen.fill(FLOOR)
-        self.player.draw(self.screen)
+        # Map layer: copy the part of the floor the camera sees, then draw things on top of it.
+        self.screen.blit(self.floor, (0, 0), self.camera.view)
+        self.player.draw(self.screen, self.camera)
         pygame.display.flip()
 
 

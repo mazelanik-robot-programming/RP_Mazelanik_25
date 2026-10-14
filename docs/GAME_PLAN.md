@@ -1,6 +1,6 @@
 # Game Plan — *Robo Rescue: Battery Run*
 
-**Version:** v3.1 (2026-10-15) · **Status:** concept agreed; code plan ready; movement scheme to be confirmed
+**Version:** v3.2 (2026-10-15) · **Status:** concept agreed; code plan ready; movement scheme to be confirmed
 
 This document describes **what** the game is. **How and when** it gets built, step by step,
 is in [WORK_PLAN.md](WORK_PLAN.md).
@@ -110,7 +110,8 @@ The whole game is one file (assignment requirement), split into clearly marked s
 ```
 1. Imports            pygame, math, random, sys
 2. Constants          screen, world, FPS, colours, sizes, speeds, scoring, level rules
-3. Map layout         OBSTACLES — the hand-designed list of (x, y, width, height, kind)
+3. Map                build_floor() — floor, grid, markings and walls drawn once onto one big surface (step 3);
+                      OBSTACLES — the hand-designed list of (x, y, width, height, kind) (step 4)
 4. Helpers            clamp(), random_free_position()
 5. class Camera       smooth follow, clamped to the world; world → screen conversion
 6. class Obstacle     a solid rectangle of a given kind; draws itself
@@ -134,8 +135,8 @@ The whole game is one file (assignment requirement), split into clearly marked s
 | Group | Constants (starting values, tuned while testing) |
 |---|---|
 | Screen | `SCREEN_WIDTH, SCREEN_HEIGHT = 800, 600` · `FPS = 60` · `TITLE` |
-| World | `WORLD_WIDTH, WORLD_HEIGHT = 2400, 1800` · `WALL_THICKNESS = 40` · `TILE_SIZE = 80` |
-| Colours | `PURPLE = (128, 0, 200)` (player) · `PURPLE_LIGHT` (robot trim) · `FLOOR`, `GRID`, `WALL`, `HAZARD_YELLOW` · `MACHINE_GREY`, `CRATE_BROWN`, `CONVEYOR_DARK`, `PILLAR_GREY` · `DRONE_RED` · `BATTERY_YELLOW` · `WHITE`, `BLACK` |
+| World | `WORLD_WIDTH, WORLD_HEIGHT = 2400, 1800` · `WALL_THICKNESS = 40` · `TILE_SIZE = 80` · `STRIPE_WIDTH = 20` · `MARKING_WIDTH = 6` |
+| Colours | `PURPLE = (128, 0, 200)` (player) · `PURPLE_LIGHT` (robot trim) · `FLOOR`, `GRID`, `WALL`, `MARKING`, `HAZARD_YELLOW` · `MACHINE_GREY`, `CRATE_BROWN`, `CONVEYOR_DARK`, `PILLAR_GREY` · `DRONE_RED` · `BATTERY_YELLOW` · `WHITE`, `BLACK` |
 | Player | `PLAYER_SIZE = 40` · `PLAYER_SPEED = 260` · `PLAYER_TURN_SPEED = 14` (radians per second) · `PLAYER_LIVES = 3` · `INVINCIBLE_TIME = 1.5` |
 | Camera | `CAMERA_SMOOTHING = 8` (higher = follows more tightly) |
 | Drones | `DRONE_RADIUS = 16` · `DRONE_SPEED = 150` · `DRONE_START_COUNT = 6` · `CHASE_RANGE = 350` |
@@ -205,7 +206,7 @@ Rough sketch (not to scale):
 
 | Class | Data | Methods |
 |---|---|---|
-| `Camera` | `offset` (top-left corner of the view on the map) | `update(target, dt)` moves part of the way towards the target and clamps to the world · `to_screen(rect or point)` · `can_see(rect)` |
+| `Camera` | `offset` (top-left corner of the view on the map) | `snap(target)` jumps to the target · `update(target, dt)` moves part of the way towards the target, frame-rate independent (the target position is clamped to the world) · `view` (the visible part of the map as a `Rect`) · `to_screen(rect or point)` · `can_see(rect)` |
 | `Obstacle` | `rect`, `kind` | `draw(surface, camera)` — the look depends on `kind` |
 | `Player` | `pos`, `rect`, `facing` (angle), `lives`, `invincible_timer` | `update(dt, keys, bounds, obstacles)` (`obstacles` is added in step 4) reads the keys, normalises the direction (so diagonals aren't faster), moves with axis-by-axis collision, updates `facing` · `hit()` loses a life unless invincible, returns `True` if it did · `draw(surface, camera)` square body, eyes and antenna placed with `cos`/`sin` of `facing`, blinks while invincible |
 | `Drone` | `pos`, `vel`, `rect`, `speed` | `update(dt, obstacles, player_pos, can_chase)` moves, bounces off walls and obstacles, steers towards the player if chasing and in range · `draw(surface, camera)` |
@@ -230,7 +231,7 @@ if state == PLAYING:                           # UPDATE (only while playing)
     update_level()       → faster drones, one more drone
 
 screen.fill(...)                               # DRAW
-world layer  (shifted by the camera): floor grid, border walls, obstacles, batteries, drones, robot
+world layer  (shifted by the camera): copy the camera's view of the pre-drawn floor, then obstacles, batteries, drones, robot
 screen layer (not shifted):           HUD, battery arrow, welcome / pause / game-over overlays
 pygame.display.flip()
 ```
@@ -241,7 +242,7 @@ pygame.display.flip()
 |---|---|
 | 1 | Imports, constants, `Game` with `run()` and an empty loop, `main()` |
 | 2 | `Player` (movement, facing, purple drawing), kept inside the window for now |
-| 3 | `Camera`, floor grid and border walls; the robot is kept inside the map |
+| 3 | `Camera`, `build_floor()` (grid, painted markings, hazard-striped border walls); the robot is kept inside the map |
 | 4 | `OBSTACLES` layout, `Obstacle` class, robot–obstacle collision with sliding |
 | 5 | Game states, `draw_welcome()` |
 | 6 | `Drone`, `random_free_position()`, drone bouncing, `hit()`, lives |
@@ -267,3 +268,4 @@ All drawing uses pygame shapes and the default font, so there are no asset files
 | v2 | 2026-10-14 | Big map (2400 × 1800) with a smooth-follow camera, 8-direction movement with facing, 5 batteries at once, battery-direction arrow, optional minimap. Build steps moved to WORK_PLAN.md. |
 | v3 | 2026-10-14 | Solid obstacles moved from stretch goals into the core game (fixed layout of machines, crates, conveyors, pillars). Section 8 expanded into a full code plan. |
 | v3.1 | 2026-10-15 | Step 2 details: `PURPLE_LIGHT` and `PLAYER_TURN_SPEED` constants; `Player.update` takes the movement `bounds` (the window now, the map from step 3). |
+| v3.2 | 2026-10-15 | Step 3 details: the static map is pre-drawn once onto one surface (`build_floor()`) and the camera view is copied each frame; new constants `STRIPE_WIDTH`, `MARKING_WIDTH`, `MARKING`; `Camera` gets `snap()` and `view`. |
