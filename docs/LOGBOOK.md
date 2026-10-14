@@ -194,3 +194,88 @@ obstacles to the map so the factory floor isn't empty.
 **Files changed:** `docs/GAME_PLAN.md`, `docs/WORK_PLAN.md`, `docs/LOGBOOK.md`
 
 **Suggested commit:** `docs: add code plan and obstacles to the game design`
+
+**Git actions (student):** switched from `GAME` to the correctly spelled `Game` branch; committed
+`ed719cd` "docs: add code plan and obstacles to the game design" on `Game`.
+
+---
+
+## Entry 006 — 2026-10-15 — Step 1: window and game loop
+
+**Prompt (verbatim):**
+> Step 1 of the work plan: create game.py with the constants, the window and the game loop with a clock. , use agents using sonnet 5 to oversee implementation, then go through it checking the result
+
+**Intent:** Create the first runnable `game.py` (window, constants, game loop with a clock). A
+Sonnet sub-agent writes the code, and the main agent reviews and tests the result.
+
+**What the AI did:**
+- **Implementation (sub-agent, Claude Sonnet):** given the code plan (GAME_PLAN section 8) and
+  strict limits: only `game.py`, no Git, nothing from later steps. It wrote `game.py`:
+  - a module docstring;
+  - all constants from section 8.2, grouped and commented;
+  - `class Game` with `__init__`, `run()`, `handle_event()`, `update(dt)` and `draw()`;
+  - `main()`.
+  It checked the file with `py_compile` and a headless test: 800 × 600 window, about 60 FPS,
+  clean exit on QUIT.
+- **Review (main agent, Claude Opus):**
+  - read the whole file against the code plan;
+  - confirmed that only `game.py` changed and that `__pycache__/` is git-ignored;
+  - ran its own test through the real `main()` in a real window that closes itself after 1.5 s:
+    800 × 600, correct title, about 60 FPS, `pygame.quit()` reached. No problems found, so no
+    changes were made.
+
+**Decisions:**
+- Only `import pygame` for now — `math`, `random` and `sys` are added in the steps that use them,
+  so there are no unused imports.
+- All constants added now, even ones used later — the plan puts them in step 1, and they give an
+  overview of the game's tunable values from the start.
+- Colour values chosen by the sub-agent (the plan only fixed `PURPLE`) — easy to tune later.
+- The installed library is **pygame-ce** 2.5.8 (the community edition), not plain pygame. The code
+  is the same (`import pygame`), but `requirements.txt` in step 11 must list `pygame-ce`.
+
+**Files changed:** `game.py`, `docs/LOGBOOK.md`
+
+**Suggested commit:** `feat: add game window, constants and main loop`
+
+**Git actions (student):** step 1 was still uncommitted when step 2 started, so both steps are committed together (see Entry 007).
+
+---
+
+## Entry 007 — 2026-10-15 — Step 2: the purple robot
+
+**Prompt (verbatim):**
+> proceed to step 2
+
+**Intent:** Add the purple robot, driven with the arrow keys or WASD, that turns to face the
+direction it moves (work plan step 2).
+
+**What the AI did:**
+- Checked the repo first (read-only): on `Game`, step 1 not committed yet, so step 2 builds on top of it.
+- Wrote the code directly in `game.py` (no sub-agent this time: the model was switched to Sonnet
+  with `/model`, so a separate Sonnet agent would have added nothing). Added:
+  - `import math`, a `clamp()` helper, and the constants `PURPLE_LIGHT` and `PLAYER_TURN_SPEED`;
+  - `class Player`: `update(dt, keys, bounds)` reads arrows and WASD, normalises the direction,
+    keeps the robot inside `bounds`, and turns `facing` towards the movement; `draw()` paints the
+    antenna, the rounded purple body and two eyes looking ahead;
+  - `Game` creates the player in the centre of the screen, updates it each frame with
+    `pygame.key.get_pressed()`, and draws it.
+- Tested with a script outside the repo (34 checks, all passed): all 8 keys move the right way at
+  260 px/s; diagonals, WASD and arrows combined are never faster; opposite keys cancel; the robot
+  stops at all four edges and the corner; it faces right, down, left, up and diagonally; it turns
+  the short way round, at a limited rate; idle keeps the position and facing. I also rendered the
+  robot facing four directions and a diagonal, and looked at the picture: the eyes and antenna
+  point the right way.
+- Updated `docs/GAME_PLAN.md` to v3.1 (new constants, `Player.update` signature).
+
+**Decisions:**
+- The robot's hitbox stays a 40 × 40 square and only the drawing turns — keeps collisions simple and fair (as planned).
+- Facing turns smoothly (14 rad/s, about a quarter of a second for a half turn) instead of
+  snapping — looks more like a robot, and is only a few lines of code.
+- `update` takes a `bounds` rectangle (the window now, the map in step 3) instead of hard-coding
+  the screen size — so step 3 only changes what is passed in.
+- `draw(surface)` has no camera yet — the camera arrives in step 3 and will change the drawing position.
+- Not tested: pressing real keys in a real window; the student does that (see the test list in the work plan).
+
+**Files changed:** `game.py`, `docs/GAME_PLAN.md`, `docs/LOGBOOK.md`
+
+**Suggested commit:** `feat: add purple robot with keyboard movement`

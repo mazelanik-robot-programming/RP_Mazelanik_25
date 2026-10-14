@@ -1,6 +1,6 @@
 # Game Plan — *Robo Rescue: Battery Run*
 
-**Version:** v3 (2026-10-14) · **Status:** concept agreed; code plan ready; movement scheme to be confirmed
+**Version:** v3.1 (2026-10-15) · **Status:** concept agreed; code plan ready; movement scheme to be confirmed
 
 This document describes **what** the game is. **How and when** it gets built, step by step,
 is in [WORK_PLAN.md](WORK_PLAN.md).
@@ -135,8 +135,8 @@ The whole game is one file (assignment requirement), split into clearly marked s
 |---|---|
 | Screen | `SCREEN_WIDTH, SCREEN_HEIGHT = 800, 600` · `FPS = 60` · `TITLE` |
 | World | `WORLD_WIDTH, WORLD_HEIGHT = 2400, 1800` · `WALL_THICKNESS = 40` · `TILE_SIZE = 80` |
-| Colours | `PURPLE = (128, 0, 200)` (player) · `FLOOR`, `GRID`, `WALL`, `HAZARD_YELLOW` · `MACHINE_GREY`, `CRATE_BROWN`, `CONVEYOR_DARK`, `PILLAR_GREY` · `DRONE_RED` · `BATTERY_YELLOW` · `WHITE`, `BLACK` |
-| Player | `PLAYER_SIZE = 40` · `PLAYER_SPEED = 260` · `PLAYER_LIVES = 3` · `INVINCIBLE_TIME = 1.5` |
+| Colours | `PURPLE = (128, 0, 200)` (player) · `PURPLE_LIGHT` (robot trim) · `FLOOR`, `GRID`, `WALL`, `HAZARD_YELLOW` · `MACHINE_GREY`, `CRATE_BROWN`, `CONVEYOR_DARK`, `PILLAR_GREY` · `DRONE_RED` · `BATTERY_YELLOW` · `WHITE`, `BLACK` |
+| Player | `PLAYER_SIZE = 40` · `PLAYER_SPEED = 260` · `PLAYER_TURN_SPEED = 14` (radians per second) · `PLAYER_LIVES = 3` · `INVINCIBLE_TIME = 1.5` |
 | Camera | `CAMERA_SMOOTHING = 8` (higher = follows more tightly) |
 | Drones | `DRONE_RADIUS = 16` · `DRONE_SPEED = 150` · `DRONE_START_COUNT = 6` · `CHASE_RANGE = 350` |
 | Spawning | `SPAWN_SAFE_DISTANCE = 400` (drones/batteries never appear this close to the robot) · `SPAWN_MARGIN = 20` (gap kept from obstacles) |
@@ -207,7 +207,7 @@ Rough sketch (not to scale):
 |---|---|---|
 | `Camera` | `offset` (top-left corner of the view on the map) | `update(target, dt)` moves part of the way towards the target and clamps to the world · `to_screen(rect or point)` · `can_see(rect)` |
 | `Obstacle` | `rect`, `kind` | `draw(surface, camera)` — the look depends on `kind` |
-| `Player` | `pos`, `rect`, `facing` (angle), `lives`, `invincible_timer` | `update(dt, keys, obstacles)` reads the keys, normalises the direction (so diagonals aren't faster), moves with axis-by-axis collision, updates `facing` · `hit()` loses a life unless invincible, returns `True` if it did · `draw(surface, camera)` square body, eyes and antenna placed with `cos`/`sin` of `facing`, blinks while invincible |
+| `Player` | `pos`, `rect`, `facing` (angle), `lives`, `invincible_timer` | `update(dt, keys, bounds, obstacles)` (`obstacles` is added in step 4) reads the keys, normalises the direction (so diagonals aren't faster), moves with axis-by-axis collision, updates `facing` · `hit()` loses a life unless invincible, returns `True` if it did · `draw(surface, camera)` square body, eyes and antenna placed with `cos`/`sin` of `facing`, blinks while invincible |
 | `Drone` | `pos`, `vel`, `rect`, `speed` | `update(dt, obstacles, player_pos, can_chase)` moves, bounces off walls and obstacles, steers towards the player if chasing and in range · `draw(surface, camera)` |
 | `Battery` | `rect` | `draw(surface, camera)` — yellow cell with a terminal, gentle pulse |
 | `Game` | `screen`, `clock`, `fonts`, `state`, `camera`, `player`, `obstacles`, `drones`, `batteries`, `score`, `best_score`, `level`, `survival_timer` | `run()` the main loop · `reset()` new round · `handle_event(event)` · `update(dt)` · `draw()` · `spawn_drone()`, `spawn_battery()` · `check_collisions()` · `update_level()` · `draw_world()`, `draw_hud()`, `draw_battery_arrow()`, `draw_welcome()`, `draw_pause()`, `draw_game_over()` |
@@ -266,3 +266,4 @@ All drawing uses pygame shapes and the default font, so there are no asset files
 | v1 | 2026-10-14 | Initial proposal. |
 | v2 | 2026-10-14 | Big map (2400 × 1800) with a smooth-follow camera, 8-direction movement with facing, 5 batteries at once, battery-direction arrow, optional minimap. Build steps moved to WORK_PLAN.md. |
 | v3 | 2026-10-14 | Solid obstacles moved from stretch goals into the core game (fixed layout of machines, crates, conveyors, pillars). Section 8 expanded into a full code plan. |
+| v3.1 | 2026-10-15 | Step 2 details: `PURPLE_LIGHT` and `PLAYER_TURN_SPEED` constants; `Player.update` takes the movement `bounds` (the window now, the map from step 3). |
