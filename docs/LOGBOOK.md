@@ -525,3 +525,73 @@ drones chased, and only from level 4.
 **Files changed:** `game.py`, `docs/GAME_PLAN.md`, `docs/WORK_PLAN.md`, `docs/LOGBOOK.md`
 
 **Suggested commit:** `feat: add drones that chase and search, collisions and lives`
+
+**Git actions (student):** `c68f13c` "feat: add drones that chase and search, collisions and lives" on
+`feature/drones`, pushed; Pull Request #1 "Step 6: drones that chase and search" into `Game`, merged
+(`bcd7554`); switched to `Game` and pulled. (The first time, the PR hadn't been created yet, so `Game`
+was still at step 5 — the AI noticed before starting step 7 and explained the remaining steps.)
+
+---
+
+## Entry 012 — 2026-10-15 — Step 7: batteries, score and HUD
+
+**Prompt (verbatim):**
+> ok, 7
+
+(Two earlier "step 7" prompts didn't change the project: the first time step 6 was not committed
+yet, the second time the drones Pull Request hadn't been merged. Both times the AI stopped and
+explained the Git steps instead of building on top.)
+
+**Intent:** Do step 7 of the work plan: 5 batteries that respawn when collected, the score (+10 per
+battery, +1 per second), and the HUD with score, lives, level and an arrow to the nearest battery.
+
+**What the AI did:**
+- Checked the repo (read-only): on `Game`, PR #1 merged (`bcd7554`), working tree clean. Noticed
+  that after the branch switch all edited files are CRLF in the working copy (Git converts them
+  because of `core.autocrlf=true`), and used CRLF for the scripted doc edits.
+- Added to `game.py`:
+  - `class Battery`: a yellow cell with a lightning bolt inside a softly pulsing ring;
+  - `Game.spawn_battery()`: a free spot at least 400 px from the robot and 300 px from the other
+    batteries; `Game.collect_batteries()`: +10, a floating "+10", and a new battery elsewhere;
+  - the survival bonus (+1 per full second, only while playing), `score`, `level` (shown, stays 1
+    until step 9) and `popups` in `reset()`;
+  - `draw_hud()`: a see-through dark bar with the score on the left, the level in the middle and the
+    lives on the right as three slots (a lost life leaves an empty outline). It replaces step 6's
+    minimal lives display;
+  - `draw_battery_arrow()`: when no battery is on screen, a yellow arrow at the screen edge (below
+    the HUD) points from the robot towards the nearest battery;
+  - constants for batteries, popups and the HUD.
+- Tested with a script outside the repo (38 checks, all passed). The main ones:
+  - **spawning:** 200 rounds of batteries are never in or touching an obstacle, never near the robot,
+    never bunched together;
+  - **collecting:** +10, a popup, and a new far-away battery; no double pickup; driving into one in
+    normal play collects it;
+  - **survival points:** +1 per second at 60 and at 30 FPS; none on the welcome or game over screens;
+    R resets score, level, batteries and popups;
+  - **HUD:** layout, text inside the bar, no overlaps even with a 6-digit score, 2 filled and 1 empty
+    life slots, no HUD on the other screens;
+  - **arrow:** at 300 random spots it points at the nearest battery (within 1°) and always sits near
+    the screen edge below the HUD; it's hidden when a battery is visible;
+  - **fuzz:** 20 000 frames with drones: the score never drops and there are always 5 valid batteries.
+  Regression: the step 3–6 tests still pass, except step 6's two checks for the old top-left lives
+  display, which moved into the new HUD bar (now covered by the step 7 tests). I looked at screenshots
+  of the start (HUD and arrow) and of a battery with a "+10" popup.
+- Updated `docs/GAME_PLAN.md` to v4.1 and `docs/WORK_PLAN.md` to v2.3 (step 7 tests).
+
+**Decisions:**
+- **Arrow only when no battery is on screen** (as in the work plan) — when one is visible, the player
+  doesn't need help, and an arrow would just be clutter.
+- **The arrow is placed from the screen centre but points from the robot** — near the map corners the
+  robot is off-centre (the camera stops at the edges), and starting from the robot could put the arrow
+  outside the screen. The direction is still exact (tested within 1°).
+- **Batteries at least 300 px apart** — otherwise two could appear side by side, which is less fun
+  and makes the arrow less useful.
+- **A floating "+10"** — small, but it shows clearly that the pickup counted (requirement 6).
+- **Empty slots for lost lives** — you can see at a glance how many you've lost, not only how many are left.
+- The survival point uses a timer that carries the leftover, so it's exact on average at any frame
+  rate (a rounding effect can delay a point by one frame, which can't be noticed).
+- Not tested: playing with real key presses — the student does that.
+
+**Files changed:** `game.py`, `docs/GAME_PLAN.md`, `docs/WORK_PLAN.md`, `docs/LOGBOOK.md`
+
+**Suggested commit:** `feat: add batteries, scoring and HUD`

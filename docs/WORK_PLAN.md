@@ -1,6 +1,6 @@
 # Work Plan
 
-**Version:** v2.2 (2026-10-15) · **Deadline:** game working before class on **Friday 16 October 2026**
+**Version:** v2.3 (2026-10-15) · **Deadline:** game working before class on **Friday 16 October 2026**
 
 A step-by-step route from an empty `game.py` to the delivered project. Follow the steps in order
 and tick each box when it's done. The game design itself is in [GAME_PLAN.md](GAME_PLAN.md).
@@ -199,11 +199,11 @@ git pull
 **Prompt:** *"Step 7: add 5 batteries on the map that respawn when collected, the score system (+10 per battery, +1 per second) and the HUD with score, lives, level and an arrow to the nearest battery."*
 
 **Test:**
-- [ ] 5 batteries are on the map; collecting one adds 10 and a new one appears elsewhere
+- [ ] 5 batteries are on the map; collecting one adds 10, a "+10" floats up, and a new one appears elsewhere
 - [ ] No battery ever appears inside or touching an obstacle
 - [ ] The score also rises by 1 every second
-- [ ] The HUD stays fixed while the map scrolls
-- [ ] The edge arrow points to the nearest battery when none is on screen
+- [ ] The HUD stays fixed while the map scrolls: score left, level middle, lives right (a lost life leaves an empty square)
+- [ ] The edge arrow points to the nearest battery when none is on screen, and disappears when one is visible
 
 **Commit:** `feat: add batteries, scoring and HUD`
 
@@ -301,3 +301,4 @@ so it can include it in the README.
 | v2 | 2026-10-14 | New step 4 (obstacles); later steps renumbered 5–12. Obstacle checks added to the drone, battery, difficulty and minimap tests. Step 0 done. |
 | v2.1 | 2026-10-15 | Step 5 tests extended: the temporary Esc key and the placeholder game over screen. |
 | v2.2 | 2026-10-15 | Drones chase and search from step 6 (student's request): step 6 tests extended; step 9 no longer adds chasing, only speed (chase capped below the robot) and more drones. |
+| v2.3 | 2026-10-15 | Step 7 tests: "+10" popup, HUD layout with empty life slots, arrow hides when a battery is visible. |

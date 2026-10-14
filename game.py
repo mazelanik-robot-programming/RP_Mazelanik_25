@@ -10,8 +10,9 @@ Run it with:  python game.py
 Work in progress, built step by step (see docs/WORK_PLAN.md): so far the window,
 the game loop, the purple robot you drive with the arrow keys or WASD, and the big
 factory floor with machines, crates, conveyors and pillars in the way, a camera
-that follows the robot, the welcome / playing / game over screens, and security
-drones that patrol, chase the robot when they spot it, and search where they lost it.
+that follows the robot, the welcome / playing / game over screens, security
+drones that patrol, chase the robot when they spot it, and search where they lost it,
+and batteries to collect, the score and the HUD with an arrow to the nearest battery.
 """
 
 import math
@@ -72,6 +73,7 @@ DRONE_RED = (220, 40, 40)
 DRONE_DARK = (120, 20, 25)
 ROTOR_GREY = (150, 155, 165)
 BATTERY_YELLOW = (255, 220, 0)
+BATTERY_DARK = (125, 95, 0)
 WHITE = (255, 255, 255)
 TEXT_GREY = (190, 195, 210)
 BLACK = (0, 0, 0)
@@ -115,10 +117,21 @@ DRONE_SEARCH = "search"          # lost the robot: checking where it was last se
 SPAWN_SAFE_DISTANCE = 400        # drones/batteries never appear this close to the robot
 SPAWN_MARGIN = 20                # gap kept from obstacles when spawning
 
-# Score
-BATTERY_COUNT = 5
+# Batteries and score
+BATTERY_COUNT = 5                # batteries on the map at the same time
+BATTERY_SIZE = 32                # pickup box; the battery is drawn a bit smaller
+BATTERY_SPACING = 300            # a new battery appears at least this far from the others
+BATTERY_PULSE_SPEED = 4          # radians per second of the glowing ring (only for drawing)
 BATTERY_POINTS = 10
 SURVIVAL_POINTS_PER_SECOND = 1
+POPUP_TIME = 0.8                 # seconds the "+10" stays visible after a pickup
+POPUP_RISE = 40                  # pixels it floats up in that time
+
+# HUD (the bar at the top of the screen)
+HUD_HEIGHT = 44
+HUD_ALPHA = 150                  # how dark the bar is (0-255)
+ARROW_MARGIN = 34                # distance of the battery arrow from the screen edge
+ARROW_SIZE = 14
 
 # Levels
 POINTS_PER_LEVEL = 50
@@ -616,6 +629,35 @@ class Drone:
 
 
 # ---------------------------------------------------------------------------
+# Battery
+# ---------------------------------------------------------------------------
+
+class Battery:
+    """A yellow battery to collect. pos is its centre; rect is the pickup box."""
+
+    def __init__(self, x, y):
+        self.pos = pygame.Vector2(x, y)
+        self.rect = pygame.Rect(0, 0, BATTERY_SIZE, BATTERY_SIZE)
+        self.rect.center = (round(x), round(y))
+
+    def draw(self, surface, camera):
+        """A battery cell with a lightning bolt, inside a softly pulsing ring so it's easy to spot."""
+        centre = pygame.Vector2(camera.to_screen(self.rect).center)
+        pulse = (math.sin(pygame.time.get_ticks() / 1000 * BATTERY_PULSE_SPEED) + 1) / 2   # 0..1
+        pygame.draw.circle(surface, BATTERY_YELLOW, centre, 20 + 6 * pulse, width=2)
+
+        body = pygame.Rect(0, 0, 18, 28)
+        body.center = (round(centre.x), round(centre.y) + 2)
+        cap = pygame.Rect(0, 0, 8, 4)
+        cap.midbottom = body.midtop
+        pygame.draw.rect(surface, BATTERY_DARK, cap)
+        pygame.draw.rect(surface, BATTERY_YELLOW, body, border_radius=4)
+        pygame.draw.rect(surface, BATTERY_DARK, body, width=2, border_radius=4)
+        bolt = [(2, -9), (-5, 1), (0, 1), (-2, 9), (5, -1), (0, -1)]
+        pygame.draw.polygon(surface, BATTERY_DARK, [(body.centerx + x, body.centery + y) for x, y in bolt])
+
+
+# ---------------------------------------------------------------------------
 # Game
 # ---------------------------------------------------------------------------
 
@@ -638,6 +680,9 @@ class Game:
         self.overlay = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))  # see-through black layer
         self.overlay.fill(BLACK)
         self.overlay.set_alpha(OVERLAY_ALPHA)
+        self.hud_bar = pygame.Surface((SCREEN_WIDTH, HUD_HEIGHT))      # dark strip behind the HUD
+        self.hud_bar.fill(BLACK)
+        self.hud_bar.set_alpha(HUD_ALPHA)
 
         self.floor = build_floor().convert()   # convert() makes copying it to the screen fast
 
@@ -651,11 +696,27 @@ class Game:
         self.state = STATE_WELCOME
 
     def reset(self):
-        """Set up a fresh round: robot back in the middle with full lives, camera on it, new drones."""
+        """Set up a fresh round: robot in the middle with full lives, new drones and batteries, score 0."""
         self.player = Player(WORLD_WIDTH / 2, WORLD_HEIGHT / 2)
         self.camera = Camera()
         self.camera.snap(self.player.pos)
         self.drones = [self.spawn_drone() for _ in range(DRONE_START_COUNT)]
+        self.batteries = []
+        for _ in range(BATTERY_COUNT):
+            self.batteries.append(self.spawn_battery())
+        self.score = 0
+        self.level = 1                   # levels arrive in step 9; the HUD already shows it
+        self.survival_timer = 0.0        # seconds survived since the last survival point
+        self.popups = []                 # floating "+10" texts: [world position, seconds left]
+
+    def spawn_battery(self):
+        """A new battery at a free spot away from the robot, and not bunched up with the others."""
+        for _ in range(20):
+            spot = random_free_position(BATTERY_SIZE, self.obstacles, self.bounds,
+                                        self.player.pos, SPAWN_SAFE_DISTANCE)
+            if all(spot.distance_to(battery.pos) >= BATTERY_SPACING for battery in self.batteries):
+                break
+        return Battery(spot.x, spot.y)
 
     def spawn_drone(self):
         """A new drone at a random free spot, far enough from the robot not to notice it at once."""
@@ -699,6 +760,26 @@ class Game:
             drone.update(dt, self.bounds, self.obstacles, self.player)
         self.camera.update(self.player.pos, dt)    # after the player, so it follows the new position
         self.check_collisions()
+        self.collect_batteries()
+
+        # Survival bonus: one point for every full second survived.
+        self.survival_timer += dt
+        while self.survival_timer >= 1:
+            self.survival_timer -= 1
+            self.score += SURVIVAL_POINTS_PER_SECOND
+
+        for popup in self.popups:
+            popup[1] -= dt
+        self.popups = [popup for popup in self.popups if popup[1] > 0]
+
+    def collect_batteries(self):
+        """Touching a battery: +10 points, a floating "+10", and a new battery somewhere else."""
+        for battery in self.batteries[:]:                # a copy, because the list changes inside
+            if self.player.rect.colliderect(battery.rect):
+                self.batteries.remove(battery)
+                self.score += BATTERY_POINTS
+                self.popups.append([battery.pos.copy(), POPUP_TIME])
+                self.batteries.append(self.spawn_battery())
 
     def check_collisions(self):
         """A drone touching the robot costs a life (unless invincible); no lives left ends the game."""
@@ -715,6 +796,7 @@ class Game:
         if self.state == STATE_WELCOME:
             self.draw_welcome()
         elif self.state == STATE_PLAYING:
+            self.draw_battery_arrow()
             self.draw_hud()
         elif self.state == STATE_GAME_OVER:
             self.draw_game_over()
@@ -726,18 +808,62 @@ class Game:
         for obstacle in self.obstacles:
             if self.camera.can_see(obstacle.rect):      # skip the ones off screen
                 obstacle.draw(self.screen, self.camera)
+        for battery in self.batteries:
+            if self.camera.can_see(battery.rect.inflate(30, 30)):  # room for the pulsing ring
+                battery.draw(self.screen, self.camera)
         self.player.draw(self.screen, self.camera)
         for drone in self.drones:                       # drones fly, so they go on top
             if self.camera.can_see(drone.rect.inflate(20, 80)):   # room for rotors and the "!"
                 drone.draw(self.screen, self.camera, self.text_font)
+        for position, time_left in self.popups:         # "+10" floats up and fades out
+            image = self.text_font.render(f"+{BATTERY_POINTS}", True, BATTERY_YELLOW)
+            image.set_alpha(round(255 * time_left / POPUP_TIME))
+            rise = POPUP_RISE * (1 - time_left / POPUP_TIME)
+            self.screen.blit(image, image.get_rect(center=self.camera.to_screen(position) - (0, 30 + rise)))
 
     def draw_hud(self):
-        """Screen layer while playing. For now only the lives; step 7 adds score, level and more."""
-        label = self.draw_text("Lives", self.text_font, WHITE, (16, 14), anchor="topleft")
-        for i in range(self.player.lives):
-            icon = pygame.Rect(label.right + 12 + i * 28, label.centery - 10, 20, 20)
-            pygame.draw.rect(self.screen, PURPLE, icon, border_radius=4)
-            pygame.draw.rect(self.screen, PURPLE_LIGHT, icon, width=2, border_radius=4)
+        """The bar at the top: score on the left, level in the middle, lives on the right."""
+        middle_y = HUD_HEIGHT // 2
+        self.screen.blit(self.hud_bar, (0, 0))
+        self.draw_text(f"Score {self.score}", self.text_font, WHITE, (16, middle_y), anchor="midleft")
+        self.draw_text(f"Level {self.level}", self.text_font, TEXT_GREY, (SCREEN_WIDTH // 2, middle_y))
+
+        # One slot per life; lost lives stay as empty outlines.
+        first_slot_x = SCREEN_WIDTH - 16 - PLAYER_LIVES * 28 + 8
+        self.draw_text("Lives", self.text_font, WHITE, (first_slot_x - 10, middle_y), anchor="midright")
+        for i in range(PLAYER_LIVES):
+            slot = pygame.Rect(first_slot_x + i * 28, middle_y - 10, 20, 20)
+            if i < self.player.lives:
+                pygame.draw.rect(self.screen, PURPLE, slot, border_radius=4)
+            pygame.draw.rect(self.screen, PURPLE_LIGHT, slot, width=2, border_radius=4)
+
+    def draw_battery_arrow(self):
+        """If no battery is on screen, a yellow arrow at the screen edge points to the nearest one."""
+        if any(self.camera.can_see(battery.rect) for battery in self.batteries):
+            return
+        nearest = min(self.batteries, key=lambda battery: battery.pos.distance_to(self.player.pos))
+        direction = nearest.pos - self.player.pos
+        if direction.length_squared() == 0:
+            return
+        direction.normalize_ip()
+
+        # Walk from the middle of the play area in that direction until we reach its edge.
+        area = pygame.Rect(ARROW_MARGIN, HUD_HEIGHT + ARROW_MARGIN,
+                           SCREEN_WIDTH - 2 * ARROW_MARGIN, SCREEN_HEIGHT - HUD_HEIGHT - 2 * ARROW_MARGIN)
+        start = pygame.Vector2(area.center)
+        distances = []
+        if direction.x != 0:
+            distances.append(((area.right if direction.x > 0 else area.left) - start.x) / direction.x)
+        if direction.y != 0:
+            distances.append(((area.bottom if direction.y > 0 else area.top) - start.y) / direction.y)
+        tip_centre = start + direction * min(distances)
+
+        side = pygame.Vector2(-direction.y, direction.x)
+        points = [tip_centre + direction * ARROW_SIZE,
+                  tip_centre - direction * ARROW_SIZE * 0.7 + side * ARROW_SIZE * 0.8,
+                  tip_centre - direction * ARROW_SIZE * 0.7 - side * ARROW_SIZE * 0.8]
+        pygame.draw.polygon(self.screen, BATTERY_YELLOW, points)
+        pygame.draw.polygon(self.screen, BATTERY_DARK, points, width=2)
 
     def draw_text(self, text, font, colour, position, anchor="center"):
         """Draw text at a screen position (not shifted by the camera).
