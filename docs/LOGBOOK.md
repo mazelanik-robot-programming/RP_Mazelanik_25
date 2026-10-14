@@ -595,3 +595,51 @@ battery, +1 per second), and the HUD with score, lives, level and an arrow to th
 **Files changed:** `game.py`, `docs/GAME_PLAN.md`, `docs/WORK_PLAN.md`, `docs/LOGBOOK.md`
 
 **Suggested commit:** `feat: add batteries, scoring and HUD`
+
+**Git actions (student):** `6c17d37` "feat: add batteries, scoring and HUD" on `Game`, pushed.
+
+---
+
+## Entry 013 — 2026-10-15 — Step 8: game over screen
+
+**Prompt (verbatim):**
+> ok, 8
+
+**Intent:** Do step 8 of the work plan: the game over screen shows the final score, the best score
+of the session and the level, with R / Enter to play again and Esc / Q to exit (requirement 8).
+
+**What the AI did:**
+- Checked the repo (read-only): on `Game`, step 7 committed and pushed (`6c17d37`).
+- Changed `game.py`:
+  - `best_score` and `new_best` live in `Game.__init__`, not in `reset()`, so they survive between rounds;
+  - new `end_round()`: called when the last life is lost; it updates the best score, remembers
+    whether this round beat it, and switches to GAME_OVER;
+  - `update()` stops right after the hit that ends the round, so no battery or survival point can
+    change the score in that same frame;
+  - `draw_game_over()` now shows "GAME OVER", the final score (large), "Best N" or a yellow
+    "New best score!", the level, and the two options. R / Enter / Esc / Q already worked since step 5.
+- Tested with a script outside the repo (22 checks, all passed): the text and layout (fits on screen,
+  no overlaps, no HUD); best score over three rounds (first round sets it without a banner; a worse
+  round keeps it; a better one shows "New best score!" in yellow; an equal score is not a new best);
+  the score freezes on the final frame even when a battery pickup and a survival point would land in
+  it; other keys are ignored; Esc / Q exit; R / Enter / keypad Enter each give a fresh round with new
+  drones and batteries; a real loop goes through two rounds and quits with Q.
+  Regression: steps 3 and 4 pass. Expected failures where old tests checked text this step changes on
+  purpose: the step 5 placeholder game over text, the step 6 top-left lives display (moved in step 7),
+  and a step 7 check that treated any "Score…" text on the game over screen as the HUD.
+  I looked at the screenshots of a normal and a "new best" game over screen.
+- Updated `docs/GAME_PLAN.md` to v4.2 and `docs/WORK_PLAN.md` to v2.4.
+
+**Decisions:**
+- **Best score of the session only, not saved to a file** — as in the plan; saving it is a stretch goal.
+- **No "New best score!" on the first round** — there is nothing to beat yet, so the message would
+  mean nothing. The first round shows "Best N" instead.
+- **Freeze the score on the final frame** — otherwise the screen could show a score one battery or
+  one second higher than when the robot was actually caught, and the best score would be updated
+  with a different number than the one shown.
+- Big score, smaller best and level — the final score is the most important number on the screen.
+- Not tested: playing with real key presses — the student does that.
+
+**Files changed:** `game.py`, `docs/GAME_PLAN.md`, `docs/WORK_PLAN.md`, `docs/LOGBOOK.md`
+
+**Suggested commit:** `feat: add game over screen with replay and exit`

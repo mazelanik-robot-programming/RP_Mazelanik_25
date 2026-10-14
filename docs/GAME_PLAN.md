@@ -1,6 +1,6 @@
 # Game Plan — *Robo Rescue: Battery Run*
 
-**Version:** v4.1 (2026-10-15) · **Status:** concept agreed; code plan ready; movement scheme to be confirmed
+**Version:** v4.2 (2026-10-15) · **Status:** concept agreed; code plan ready; movement scheme to be confirmed
 
 This document describes **what** the game is. **How and when** it gets built, step by step,
 is in [WORK_PLAN.md](WORK_PLAN.md).
@@ -84,7 +84,7 @@ WELCOME ──any key──▶ PLAYING ──lives = 0──▶ GAME_OVER ──
 - **WELCOME:** title, short instructions, blinking "Press any key to start".
 - **PLAYING:** scrolling map with the HUD.
 - **PAUSED:** the game is frozen with a "Paused" overlay.
-- **GAME_OVER:** final score, best score of this session, level reached, and the "R — play again / Esc — exit" options.
+- **GAME_OVER:** final score, best score of this session (a yellow "New best score!" when you beat it), level reached, and the "R or Enter — play again / Esc or Q — exit" options.
 
 ## 7. Requirements mapping
 
@@ -96,7 +96,7 @@ WELCOME ──any key──▶ PLAYING ──lives = 0──▶ GAME_OVER ──
 | 5 | Collisions | Drone hit costs a life; 0 lives ends the game |
 | 6 | Score system | +10 per battery, +1 per second survived |
 | 7 | Current score | HUD shows score, lives and level |
-| 8 | End game screen | Final score + play again (R) or exit (Esc) |
+| 8 | End game screen | Final score, best score and level + play again (R / Enter) or exit (Esc / Q) |
 | 9 | Increasing difficulty | Faster and more drones per level; `pygame.time.Clock` at 60 FPS |
 | 10 | Player visible in purple | `PURPLE = (128, 0, 200)` robot body |
 | 11 | Screen size | `SCREEN_WIDTH, SCREEN_HEIGHT = 800, 600`, used everywhere |
@@ -217,7 +217,7 @@ The real layout is the `OBSTACLES` list in `game.py` (checked by a script for th
 | `Player` | `pos`, `rect`, `facing` (angle), `lives`, `invincible_timer` | `update(dt, keys, bounds, obstacles)` reads the keys, normalises the direction (so diagonals aren't faster), turns `facing`, and calls `move(step, bounds, obstacles)`, which moves x and then y separately and stops at the edge of any obstacle · `hit()` loses a life unless invincible, returns `True` if it did · `draw(surface, camera)` square body, eyes and antenna placed with `cos`/`sin` of `facing`, blinks while invincible |
 | `Drone` | `pos`, `velocity`, `rect`, `state`, `facing`, `last_seen`, `search_timer`, `cooldown` | `update(dt, bounds, obstacles, player)` first decides (notice → chase; lost → search; search over → patrol), then moves · `can_see(target, obstacles)` range + line of sight · `fly_towards()` · `start_patrol()` · `back_off()` after a hit · `touches(rect)` circle-vs-rectangle test · `draw(surface, camera)` |
 | `Battery` | `pos`, `rect` | `draw(surface, camera)` — yellow cell with a terminal and a lightning bolt, inside a pulsing ring |
-| `Game` | `screen`, `clock`, `fonts`, `state`, `camera`, `player`, `obstacles`, `drones`, `batteries`, `score`, `best_score`, `level`, `survival_timer`, `popups` | `run()` the main loop · `reset()` new round · `handle_event(event)` · `update(dt)` · `draw()` · `spawn_drone()`, `spawn_battery()` · `check_collisions()` · `collect_batteries()` · `update_level()` · `draw_world()`, `draw_hud()`, `draw_battery_arrow()`, `draw_welcome()`, `draw_pause()`, `draw_game_over()` |
+| `Game` | `screen`, `clock`, `fonts`, `state`, `camera`, `player`, `obstacles`, `drones`, `batteries`, `score`, `best_score` (kept between rounds), `new_best`, `level`, `survival_timer`, `popups` | `run()` the main loop · `reset()` new round · `handle_event(event)` · `update(dt)` · `draw()` · `spawn_drone()`, `spawn_battery()` · `check_collisions()` · `end_round()` · `collect_batteries()` · `update_level()` · `draw_world()`, `draw_hud()`, `draw_battery_arrow()`, `draw_welcome()`, `draw_pause()`, `draw_game_over()` |
 
 ### 8.5 One frame of the game loop
 
@@ -253,7 +253,7 @@ pygame.display.flip()
 | 5 | Game states, `draw_welcome()`, a placeholder `draw_game_over()` and `reset()` (so the state machine can be tested end to end), fonts and the dimming overlay |
 | 6 | `Drone` with patrol / chase / search, `move_and_collide()` (shared with the robot), `random_free_position()`, `hit()`, lives and the invincibility blink, a minimal lives display; the temporary Esc key is removed |
 | 7 | `Battery`, `spawn_battery()`, `collect_batteries()`, score, survival points, "+10" popups, `draw_hud()` (replaces step 6's minimal lives display), `draw_battery_arrow()`; `level` is shown but stays 1 until step 9 |
-| 8 | Real `draw_game_over()` content (final score, best score, level); `reset()` also resets the score and level |
+| 8 | `end_round()` (best score and "new best"), the full `draw_game_over()` (score, best score, level, options); the score is frozen on the frame the last life is lost |
 | 9 | `update_level()`: faster drones (chase speed capped below the robot's), one more drone per level |
 | 10 | Pause, minimap (with obstacles) |
 
@@ -279,3 +279,4 @@ All drawing uses pygame shapes and the default font, so there are no asset files
 | v3.4 | 2026-10-15 | Step 5 details: states are the strings `STATE_WELCOME` / `STATE_PLAYING` / `STATE_GAME_OVER` checked in `handle_event`, `update` and `draw`; `Game.reset()` and a minimal game over screen arrive here (not in step 8) so the states can be tested; temporary Esc key ends a round until lives exist; the welcome screen draws the dimmed map with the robot on top. |
 | v4 | 2026-10-15 | **Drones notice, chase and search from the start** (student's request), instead of only some drones chasing from level 4: patrol / chase / search behaviours with line of sight, chase slower than the robot, a 2 s cooldown after a hit. Levels now only add speed (chase capped at 95 % of the robot's) and drones. Shared `move_and_collide()` helper. Temporary Esc key removed. |
 | v4.1 | 2026-10-15 | Step 7 details: batteries spaced 300 px apart, "+10" popups, HUD bar layout (score left, level centre, lives right with empty slots), arrow only when no battery is on screen; new battery and HUD constants. |
+| v4.2 | 2026-10-15 | Step 8 details: `end_round()` updates the session best score and the "New best score!" flag (not shown on the first round); the score stops changing on the frame the last life is lost. |

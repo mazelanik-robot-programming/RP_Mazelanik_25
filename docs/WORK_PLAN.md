@@ -1,6 +1,6 @@
 # Work Plan
 
-**Version:** v2.3 (2026-10-15) · **Deadline:** game working before class on **Friday 16 October 2026**
+**Version:** v2.4 (2026-10-15) · **Deadline:** game working before class on **Friday 16 October 2026**
 
 A step-by-step route from an empty `game.py` to the delivered project. Follow the steps in order
 and tick each box when it's done. The game design itself is in [GAME_PLAN.md](GAME_PLAN.md).
@@ -217,6 +217,7 @@ git pull
 
 **Test:**
 - [ ] Final score, best score of the session and level are shown
+- [ ] Play a second round: a worse score keeps the old best; a better one shows a yellow "New best score!"
 - [ ] R or Enter starts a fresh game: score 0, 3 lives, level 1, new drones and batteries
 - [ ] Esc or Q closes the game without errors
 
@@ -302,3 +303,4 @@ so it can include it in the README.
 | v2.1 | 2026-10-15 | Step 5 tests extended: the temporary Esc key and the placeholder game over screen. |
 | v2.2 | 2026-10-15 | Drones chase and search from step 6 (student's request): step 6 tests extended; step 9 no longer adds chasing, only speed (chase capped below the robot) and more drones. |
 | v2.3 | 2026-10-15 | Step 7 tests: "+10" popup, HUD layout with empty life slots, arrow hides when a battery is visible. |
+| v2.4 | 2026-10-15 | Step 8 test for the best score and the "New best score!" message. |

@@ -12,7 +12,8 @@ the game loop, the purple robot you drive with the arrow keys or WASD, and the b
 factory floor with machines, crates, conveyors and pillars in the way, a camera
 that follows the robot, the welcome / playing / game over screens, security
 drones that patrol, chase the robot when they spot it, and search where they lost it,
-and batteries to collect, the score and the HUD with an arrow to the nearest battery.
+batteries to collect, the score and the HUD with an arrow to the nearest battery,
+and a game over screen with the final score, the best score and the level.
 """
 
 import math
@@ -692,6 +693,8 @@ class Game:
                                   WORLD_HEIGHT - 2 * WALL_THICKNESS)
         self.obstacles = [Obstacle(*data) for data in OBSTACLES]
 
+        self.best_score = 0              # best of this session; kept between rounds (not in reset)
+        self.new_best = False            # did the last round beat the previous best?
         self.reset()
         self.state = STATE_WELCOME
 
@@ -760,6 +763,8 @@ class Game:
             drone.update(dt, self.bounds, self.obstacles, self.player)
         self.camera.update(self.player.pos, dt)    # after the player, so it follows the new position
         self.check_collisions()
+        if self.state != STATE_PLAYING:              # that hit ended the round: freeze the score
+            return
         self.collect_batteries()
 
         # Survival bonus: one point for every full second survived.
@@ -787,8 +792,14 @@ class Game:
             if drone.touches(self.player.rect) and self.player.hit():
                 drone.back_off(self.player.pos)
                 if self.player.lives == 0:
-                    self.state = STATE_GAME_OVER
+                    self.end_round()
                 return                                  # at most one hit per frame
+
+    def end_round(self):
+        """The last life is gone: remember the best score and show the game over screen."""
+        self.new_best = self.best_score > 0 and self.score > self.best_score
+        self.best_score = max(self.best_score, self.score)
+        self.state = STATE_GAME_OVER
 
     def draw(self):
         """Draw the whole frame, then show it on the screen."""
@@ -888,12 +899,18 @@ class Game:
             self.draw_text("Press any key to start", self.heading_font, WHITE, (middle, 530))
 
     def draw_game_over(self):
-        """Placeholder game over screen; step 8 adds the score and level."""
+        """Final score, best score of the session, level reached, and how to play again or exit."""
         middle = SCREEN_WIDTH // 2
         self.screen.blit(self.overlay, (0, 0))
-        self.draw_text("GAME OVER", self.title_font, DRONE_RED, (middle, 200))
-        self.draw_text("R or Enter: play again", self.text_font, WHITE, (middle, 340))
-        self.draw_text("Esc or Q: exit", self.text_font, WHITE, (middle, 385))
+        self.draw_text("GAME OVER", self.title_font, DRONE_RED, (middle, 120))
+        self.draw_text(f"Score {self.score}", self.heading_font, WHITE, (middle, 225))
+        if self.new_best:
+            self.draw_text("New best score!", self.text_font, BATTERY_YELLOW, (middle, 285))
+        else:
+            self.draw_text(f"Best {self.best_score}", self.text_font, TEXT_GREY, (middle, 285))
+        self.draw_text(f"Level {self.level}", self.text_font, TEXT_GREY, (middle, 325))
+        self.draw_text("R or Enter: play again", self.text_font, WHITE, (middle, 440))
+        self.draw_text("Esc or Q: exit", self.text_font, WHITE, (middle, 485))
 
 
 # ---------------------------------------------------------------------------
