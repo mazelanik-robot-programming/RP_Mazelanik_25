@@ -1,6 +1,6 @@
 # Work Plan
 
-**Version:** v2.1 (2026-10-15) · **Deadline:** game working before class on **Friday 16 October 2026**
+**Version:** v2.2 (2026-10-15) · **Deadline:** game working before class on **Friday 16 October 2026**
 
 A step-by-step route from an empty `game.py` to the delivered project. Follow the steps in order
 and tick each box when it's done. The game design itself is in [GAME_PLAN.md](GAME_PLAN.md).
@@ -147,7 +147,7 @@ git switch Game
 - [ ] The game opens on a title screen with instructions and "Press any key to start"
 - [ ] Pressing any key starts the game
 - [ ] The robot doesn't move before you press a key, even if you hold an arrow key (the factory lights and conveyors keep animating behind the title)
-- [ ] While playing, **Esc** shows the placeholder GAME OVER screen (a temporary way to reach it until lives exist in step 6)
+- [ ] While playing, **Esc** shows the placeholder GAME OVER screen (a temporary way to reach it until lives exist in step 6 — removed in step 6)
 - [ ] On it, **R** or **Enter** starts a fresh round with the robot back in the middle; **Esc** or **Q** closes the game
 
 **Commit:** `feat: add welcome screen and game state machine`
@@ -165,11 +165,15 @@ git switch -c feature/drones
 
 **Prompt:** *"Step 6: add security drones that bounce off walls and obstacles, collisions that cost a life with a short invincibility blink, and game over at 0 lives."*
 
+As actually used: *"lets go, make the drones look for the robot if they notice him nearby"* — see logbook entry 011.
+
 **Test:**
 - [ ] Drones are spread over the map, none starts next to the robot or inside an obstacle
 - [ ] They bounce off the map walls and off obstacles
-- [ ] A hit costs a life, the robot blinks, and one touch never takes two lives
-- [ ] After the third hit the game goes to game over
+- [ ] A drone that sees you nearby chases you (yellow "!"), and you can outrun it
+- [ ] Hiding behind a machine or crate breaks its view: it flies to where it last saw you and looks around (white "?"), then patrols again
+- [ ] A hit costs a life (the purple squares top-left), the robot blinks, and one touch never takes two lives
+- [ ] After the third hit the game goes to game over; R starts a fresh round with 3 lives
 
 **Commit:** `feat: add drones, collisions and lives`, then push the branch:
 ```bash
@@ -228,12 +232,12 @@ git pull
 git switch -c feature/difficulty
 ```
 
-**Prompt:** *"Step 9: add levels every 50 points — drones get 10% faster, a new drone joins, and from level 4 some drones chase the robot when it's nearby."*
+**Prompt:** *"Step 9: add levels every 50 points — drones get 10% faster (chase speed capped at 95% of the robot's) and a new drone joins."*
 
 **Test:**
 - [ ] The level number in the HUD goes up every 50 points
 - [ ] Drones are visibly faster at higher levels and their number grows
-- [ ] At level 4+ some drones follow the robot when it comes close, and obstacles block them
+- [ ] Even at high levels you can still outrun a chasing drone (just barely)
 - [ ] The game still runs smoothly (no stutter with many drones)
 
 **Commit:** `feat: add levels and increasing difficulty`, then push and merge with a Pull Request
@@ -296,3 +300,4 @@ so it can include it in the README.
 | v1 | 2026-10-14 | Initial work plan: 12 steps over three sessions. |
 | v2 | 2026-10-14 | New step 4 (obstacles); later steps renumbered 5–12. Obstacle checks added to the drone, battery, difficulty and minimap tests. Step 0 done. |
 | v2.1 | 2026-10-15 | Step 5 tests extended: the temporary Esc key and the placeholder game over screen. |
+| v2.2 | 2026-10-15 | Drones chase and search from step 6 (student's request): step 6 tests extended; step 9 no longer adds chasing, only speed (chase capped below the robot) and more drones. |
