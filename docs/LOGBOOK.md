@@ -329,3 +329,61 @@ camera that smoothly follows the robot and stops at the map edges.
 **Files changed:** `game.py`, `docs/GAME_PLAN.md`, `docs/LOGBOOK.md`
 
 **Suggested commit:** `feat: add scrolling map and smooth-follow camera`
+
+**Git actions (student):** `d56c935` "feat: add scrolling map and smooth-follow camera" on `Game`.
+
+---
+
+## Entry 009 — 2026-10-15 — Step 4: obstacles
+
+**Prompt (verbatim):**
+> ok, next step
+
+**Intent:** Do step 4 of the work plan: put the fixed obstacle layout (machines, crates, conveyors,
+pillars) on the map, and make the robot collide with them and slide along them.
+
+**What the AI did:**
+- Checked the repo (read-only): on `Game`, steps 1–3 committed (`d56c935`).
+- **Designed the layout first** in a scratch script that checks the plan's rules. The first draft
+  had two pillars only 60 and 85 px from a conveyor, so they were moved. Final layout: 24 obstacles
+  (7 machines, 7 crate stacks, 6 pillars, 4 conveyors) covering 11.4 % of the map, in all 9 screens;
+  every gap and every distance to a wall at least 120 px; nothing within 300 px of the start.
+- Added to `game.py`:
+  - the `OBSTACLES` list and `class Obstacle` with one draw method per kind: machines with a
+    control panel, blinking lights and vents; crate stacks of 80 px crates with crossed planks;
+    conveyors with stripes that slide along the belt (horizontal and vertical); hazard-striped pillars;
+  - `Player.move()`: moves x and then y, and stops at the edge of any obstacle, so the robot slides
+    along walls; `Player.update()` now takes the obstacle list;
+  - `Game` builds the obstacles, draws only those in view (using `Camera.can_see`), and draws them
+    between the floor and the robot;
+  - new colour and obstacle constants, and `MAX_DT = 0.05`.
+- Tested with a script outside the repo (35 checks, all passed):
+  - **layout:** sizes, no overlaps, gaps, wall margins, clear start zone and coverage as planned;
+  - **reachability:** a flood fill over the whole floor reaches every free spot for the 40 px robot
+    (and even for an 80 px one), so nothing is sealed off;
+  - **collisions:** 88 approaches (every obstacle from every side that has room) all stop flush against the face;
+  - **sliding:** diagonal pushes against a wall stop on one axis and slide on the other at the
+    diagonal's speed; pushing straight in causes no drift;
+  - **fuzz:** 60 000 frames of random keys and random time steps never ended inside an obstacle or outside the map;
+  - **drawing:** the right colours, animation changes over time, conveyors loop seamlessly, no clip
+    rectangle left behind, only 2 of 24 obstacles drawn at the start;
+  - **time step cap:** a simulated 3 s freeze is limited to 0.05 s.
+  The step 3 camera tests were also rerun (with an empty obstacle list) and still pass.
+  I also looked at an overview of the whole map and four in-game screenshots.
+- Updated `docs/GAME_PLAN.md` to v3.3.
+
+**Decisions:**
+- Final layout is a hand-written list, not generated — fair by construction and verified by the script.
+- Obstacles are drawn every frame instead of being baked into the floor — they animate (blinking
+  lights, moving conveyor stripes).
+- **`MAX_DT` cap added although the plan didn't have it.** With solid walls, a long frame (for
+  example while dragging the window on Windows, which freezes the loop) would give a huge `dt` and
+  carry the robot straight through a 60 px pillar. Capping the step at 0.05 s (13 px per step) makes
+  tunnelling impossible. The side effect: after a freeze the game slows down for a moment instead of jumping.
+- Crate stacks only in 80 px units, up to 3 — so each crate is drawn the same, whatever the stack length.
+- Obstacle drawing reuses `draw_hazard_stripes()` for the pillars — no duplicate code.
+- Not tested: real key presses and the feel in a real window; the student does that.
+
+**Files changed:** `game.py`, `docs/GAME_PLAN.md`, `docs/LOGBOOK.md`
+
+**Suggested commit:** `feat: add obstacles that block the robot`

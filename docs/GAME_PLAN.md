@@ -1,6 +1,6 @@
 # Game Plan — *Robo Rescue: Battery Run*
 
-**Version:** v3.2 (2026-10-15) · **Status:** concept agreed; code plan ready; movement scheme to be confirmed
+**Version:** v3.3 (2026-10-15) · **Status:** concept agreed; code plan ready; movement scheme to be confirmed
 
 This document describes **what** the game is. **How and when** it gets built, step by step,
 is in [WORK_PLAN.md](WORK_PLAN.md).
@@ -27,7 +27,7 @@ life, and after three hits it's game over.
 |---|---|
 | **Screen** | 800 × 600 window, fixed size (requirement 11). |
 | **Map (world)** | 2400 × 1800, which is 3 × 3 screens. Dark factory floor with a tile grid, hazard-striped border walls and a few painted floor markings so you can tell where you are. |
-| **Obstacles** | About 20 solid factory objects in a fixed, hand-designed layout: **machines** (large grey blocks with blinking panel lights), **crate stacks** (brown squares), **conveyor belts** (long striped strips) and **pillars** (small concrete squares). They block both the robot and the drones. Details in [section 8.3](#83-obstacles). |
+| **Obstacles** | 24 solid factory objects in a fixed, hand-designed layout: **machines** (large grey blocks with blinking panel lights), **crate stacks** (brown squares), **conveyor belts** (long striped strips) and **pillars** (small concrete squares). They block both the robot and the drones. Details in [section 8.3](#83-obstacles). |
 | **Camera** | Follows the robot **smoothly**: each frame it moves part of the way towards the robot, so it trails slightly behind. It is **clamped to the map edges**, so you never see outside the map. Near a wall, the robot moves off-centre instead. |
 | **HUD** | Fixed to the screen, not the map: score, lives, level, and an arrow at the screen edge pointing to the nearest battery. |
 | **Minimap** *(optional)* | Small overview in a corner showing the robot, batteries and drones. |
@@ -134,11 +134,12 @@ The whole game is one file (assignment requirement), split into clearly marked s
 
 | Group | Constants (starting values, tuned while testing) |
 |---|---|
-| Screen | `SCREEN_WIDTH, SCREEN_HEIGHT = 800, 600` · `FPS = 60` · `TITLE` |
+| Screen | `SCREEN_WIDTH, SCREEN_HEIGHT = 800, 600` · `FPS = 60` · `MAX_DT = 0.05` (longest time step in seconds: after a freeze, such as dragging the window, one huge step must not carry the robot through walls) · `TITLE` |
 | World | `WORLD_WIDTH, WORLD_HEIGHT = 2400, 1800` · `WALL_THICKNESS = 40` · `TILE_SIZE = 80` · `STRIPE_WIDTH = 20` · `MARKING_WIDTH = 6` |
-| Colours | `PURPLE = (128, 0, 200)` (player) · `PURPLE_LIGHT` (robot trim) · `FLOOR`, `GRID`, `WALL`, `MARKING`, `HAZARD_YELLOW` · `MACHINE_GREY`, `CRATE_BROWN`, `CONVEYOR_DARK`, `PILLAR_GREY` · `DRONE_RED` · `BATTERY_YELLOW` · `WHITE`, `BLACK` |
+| Colours | `PURPLE = (128, 0, 200)` (player) · `PURPLE_LIGHT` (robot trim) · `FLOOR`, `GRID`, `WALL`, `MARKING`, `HAZARD_YELLOW` · `MACHINE_GREY`, `MACHINE_DARK`, `CRATE_BROWN`, `CRATE_DARK`, `CONVEYOR_DARK`, `CONVEYOR_STRIPE`, `PILLAR_GREY` · `LIGHT_GREEN`, `LIGHT_RED`, `LIGHT_OFF` (machine lights) · `DRONE_RED` · `BATTERY_YELLOW` · `WHITE`, `BLACK` |
 | Player | `PLAYER_SIZE = 40` · `PLAYER_SPEED = 260` · `PLAYER_TURN_SPEED = 14` (radians per second) · `PLAYER_LIVES = 3` · `INVINCIBLE_TIME = 1.5` |
 | Camera | `CAMERA_SMOOTHING = 8` (higher = follows more tightly) |
+| Obstacles | `CRATE_SIZE = 80` · `BLINK_PERIOD = 600` (ms) · `CONVEYOR_SPEED = 40` (px/s) · `CONVEYOR_STRIPE_WIDTH = 14` · `CONVEYOR_STRIPE_GAP = 26` |
 | Drones | `DRONE_RADIUS = 16` · `DRONE_SPEED = 150` · `DRONE_START_COUNT = 6` · `CHASE_RANGE = 350` |
 | Spawning | `SPAWN_SAFE_DISTANCE = 400` (drones/batteries never appear this close to the robot) · `SPAWN_MARGIN = 20` (gap kept from obstacles) |
 | Score | `BATTERY_COUNT = 5` · `BATTERY_POINTS = 10` · `SURVIVAL_POINTS_PER_SECOND = 1` |
@@ -158,12 +159,12 @@ to test. It is a list of tuples at the top of the file, so it's easy to edit.
 | `pillar` | 60 × 60 | concrete square with a hazard-stripe base |
 
 **Design rules for the layout**
-- About **20 obstacles** covering roughly 10–15 % of the floor, spread over all 9 screens.
+- **24 obstacles** (7 machines, 7 crate stacks, 6 pillars, 4 conveyors) covering 11.4 % of the map, spread over all 9 screens.
 - A **clear spawn zone** of about 300 px around the map centre, where the robot starts.
 - Gaps between obstacles (and between obstacles and walls) are **at least 120 px**. The robot is
   40 px and a drone 32 px, so there are no dead ends where you get stuck or trapped by a drone.
 
-Rough sketch (not to scale):
+The real layout is the `OBSTACLES` list in `game.py` (checked by a script for the three rules above, and that the whole floor is reachable). Original rough sketch (not to scale, not the final layout):
 
 ```
 +----------------------------------------------------------+
@@ -207,8 +208,8 @@ Rough sketch (not to scale):
 | Class | Data | Methods |
 |---|---|---|
 | `Camera` | `offset` (top-left corner of the view on the map) | `snap(target)` jumps to the target · `update(target, dt)` moves part of the way towards the target, frame-rate independent (the target position is clamped to the world) · `view` (the visible part of the map as a `Rect`) · `to_screen(rect or point)` · `can_see(rect)` |
-| `Obstacle` | `rect`, `kind` | `draw(surface, camera)` — the look depends on `kind` |
-| `Player` | `pos`, `rect`, `facing` (angle), `lives`, `invincible_timer` | `update(dt, keys, bounds, obstacles)` (`obstacles` is added in step 4) reads the keys, normalises the direction (so diagonals aren't faster), moves with axis-by-axis collision, updates `facing` · `hit()` loses a life unless invincible, returns `True` if it did · `draw(surface, camera)` square body, eyes and antenna placed with `cos`/`sin` of `facing`, blinks while invincible |
+| `Obstacle` | `rect`, `kind` | `draw(surface, camera)` calls one of `draw_machine()` (blinking panel lights), `draw_crates()` (one 80 px crate per cell of the stack), `draw_conveyor()` (stripes slide along the belt) or `draw_pillar()` (hazard-striped edge) |
+| `Player` | `pos`, `rect`, `facing` (angle), `lives`, `invincible_timer` | `update(dt, keys, bounds, obstacles)` reads the keys, normalises the direction (so diagonals aren't faster), turns `facing`, and calls `move(step, bounds, obstacles)`, which moves x and then y separately and stops at the edge of any obstacle · `hit()` loses a life unless invincible, returns `True` if it did · `draw(surface, camera)` square body, eyes and antenna placed with `cos`/`sin` of `facing`, blinks while invincible |
 | `Drone` | `pos`, `vel`, `rect`, `speed` | `update(dt, obstacles, player_pos, can_chase)` moves, bounces off walls and obstacles, steers towards the player if chasing and in range · `draw(surface, camera)` |
 | `Battery` | `rect` | `draw(surface, camera)` — yellow cell with a terminal, gentle pulse |
 | `Game` | `screen`, `clock`, `fonts`, `state`, `camera`, `player`, `obstacles`, `drones`, `batteries`, `score`, `best_score`, `level`, `survival_timer` | `run()` the main loop · `reset()` new round · `handle_event(event)` · `update(dt)` · `draw()` · `spawn_drone()`, `spawn_battery()` · `check_collisions()` · `update_level()` · `draw_world()`, `draw_hud()`, `draw_battery_arrow()`, `draw_welcome()`, `draw_pause()`, `draw_game_over()` |
@@ -216,7 +217,7 @@ Rough sketch (not to scale):
 ### 8.5 One frame of the game loop
 
 ```
-dt = clock.tick(FPS) / 1000                    # seconds since last frame, caps at 60 FPS
+dt = min(clock.tick(FPS) / 1000, MAX_DT)       # seconds since last frame; caps at 60 FPS, and a long freeze counts as 0.05 s
 
 for event in pygame.event.get():               # INPUT
     QUIT → stop · key presses depend on the state (start, pause, replay, exit)
@@ -243,7 +244,7 @@ pygame.display.flip()
 | 1 | Imports, constants, `Game` with `run()` and an empty loop, `main()` |
 | 2 | `Player` (movement, facing, purple drawing), kept inside the window for now |
 | 3 | `Camera`, `build_floor()` (grid, painted markings, hazard-striped border walls); the robot is kept inside the map |
-| 4 | `OBSTACLES` layout, `Obstacle` class, robot–obstacle collision with sliding |
+| 4 | `OBSTACLES` layout, `Obstacle` class (drawn on top of the floor, only when in view), robot–obstacle collision with sliding, `MAX_DT` cap |
 | 5 | Game states, `draw_welcome()` |
 | 6 | `Drone`, `random_free_position()`, drone bouncing, `hit()`, lives |
 | 7 | `Battery`, score, survival points, `draw_hud()`, `draw_battery_arrow()` |
@@ -269,3 +270,4 @@ All drawing uses pygame shapes and the default font, so there are no asset files
 | v3 | 2026-10-14 | Solid obstacles moved from stretch goals into the core game (fixed layout of machines, crates, conveyors, pillars). Section 8 expanded into a full code plan. |
 | v3.1 | 2026-10-15 | Step 2 details: `PURPLE_LIGHT` and `PLAYER_TURN_SPEED` constants; `Player.update` takes the movement `bounds` (the window now, the map from step 3). |
 | v3.2 | 2026-10-15 | Step 3 details: the static map is pre-drawn once onto one surface (`build_floor()`) and the camera view is copied each frame; new constants `STRIPE_WIDTH`, `MARKING_WIDTH`, `MARKING`; `Camera` gets `snap()` and `view`. |
+| v3.3 | 2026-10-15 | Step 4 details: final layout of 24 obstacles (11.4 % of the map) kept in `OBSTACLES`; `Obstacle` has one draw method per kind (blinking lights, sliding conveyor stripes); `Player.move()` does the sliding collision; new `MAX_DT` cap on the time step; new colour and obstacle constants. |

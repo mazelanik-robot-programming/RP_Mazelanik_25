@@ -9,7 +9,8 @@ Run it with:  python game.py
 
 Work in progress, built step by step (see docs/WORK_PLAN.md): so far the window,
 the game loop, the purple robot you drive with the arrow keys or WASD, and the big
-factory floor with a camera that follows the robot.
+factory floor with machines, crates, conveyors and pillars in the way, and a camera
+that follows the robot.
 """
 
 import math
@@ -25,6 +26,7 @@ import pygame
 # Screen
 SCREEN_WIDTH, SCREEN_HEIGHT = 800, 600
 FPS = 60
+MAX_DT = 0.05                    # longest time step allowed (s), so one slow frame can't make things jump through walls
 TITLE = "Robo Rescue: Battery Run"
 
 # World (the map is bigger than the screen)
@@ -43,9 +45,15 @@ WALL = (70, 74, 88)
 MARKING = (78, 70, 30)           # painted lines on the floor
 HAZARD_YELLOW = (240, 200, 20)
 MACHINE_GREY = (120, 125, 135)
+MACHINE_DARK = (62, 66, 78)
 CRATE_BROWN = (150, 105, 60)
+CRATE_DARK = (96, 64, 34)
 CONVEYOR_DARK = (50, 52, 60)
+CONVEYOR_STRIPE = (82, 86, 98)
 PILLAR_GREY = (160, 160, 150)
+LIGHT_GREEN = (70, 220, 110)     # blinking lights on the machines
+LIGHT_RED = (235, 70, 70)
+LIGHT_OFF = (40, 44, 52)
 DRONE_RED = (220, 40, 40)
 BATTERY_YELLOW = (255, 220, 0)
 WHITE = (255, 255, 255)
@@ -60,6 +68,13 @@ INVINCIBLE_TIME = 1.5            # seconds of invincibility after a hit
 
 # Camera
 CAMERA_SMOOTHING = 8             # higher = follows the robot more tightly
+
+# Obstacles
+CRATE_SIZE = 80                  # one crate; a "crate stack" is several in a row
+BLINK_PERIOD = 600               # milliseconds between machine lights switching
+CONVEYOR_SPEED = 40              # pixels per second the conveyor stripes move
+CONVEYOR_STRIPE_WIDTH = 14
+CONVEYOR_STRIPE_GAP = 26
 
 # Drones
 DRONE_RADIUS = 16
@@ -157,6 +172,32 @@ def build_floor():
     return floor
 
 
+# The obstacles, placed by hand: (x, y, width, height, kind) in map coordinates.
+# The layout keeps at least 120 px between any two obstacles and between an obstacle and a
+# wall (the robot is 40 px wide), and nothing within 300 px of the map centre, where the
+# robot starts. A fixed layout is always fair: no spot is ever sealed off.
+OBSTACLES = [
+    # top-left
+    (240, 220, 240, 160, "machine"), (420, 520, 360, 60, "conveyor"), (620, 240, 60, 60, "pillar"),
+    # top-middle
+    (1000, 200, 80, 160, "crate"), (1240, 200, 200, 200, "machine"), (1100, 500, 60, 60, "pillar"),
+    # top-right
+    (1620, 180, 160, 160, "machine"), (1900, 340, 80, 240, "crate"), (2100, 200, 60, 360, "conveyor"),
+    # middle-left
+    (220, 720, 200, 240, "machine"), (560, 900, 160, 80, "crate"), (560, 700, 60, 60, "pillar"),
+    # middle (around the start area)
+    (840, 700, 60, 60, "pillar"), (1500, 1100, 60, 60, "pillar"),
+    # middle-right
+    (1900, 760, 240, 200, "machine"), (1700, 1060, 80, 240, "crate"), (2160, 1100, 80, 160, "crate"),
+    # bottom-left
+    (240, 1400, 360, 60, "conveyor"), (240, 1190, 80, 80, "crate"), (760, 1260, 200, 200, "machine"),
+    # bottom-middle
+    (1100, 1500, 360, 60, "conveyor"), (1240, 1220, 80, 160, "crate"),
+    # bottom-right
+    (1880, 1380, 240, 200, "machine"), (1620, 1480, 60, 60, "pillar"),
+]
+
+
 # ---------------------------------------------------------------------------
 # Camera
 # ---------------------------------------------------------------------------
@@ -206,6 +247,81 @@ class Camera:
 
 
 # ---------------------------------------------------------------------------
+# Obstacle
+# ---------------------------------------------------------------------------
+
+class Obstacle:
+    """A solid factory object (machine, crate stack, conveyor or pillar) that blocks the robot."""
+
+    def __init__(self, x, y, width, height, kind):
+        self.rect = pygame.Rect(x, y, width, height)
+        self.kind = kind
+
+    def draw(self, surface, camera):
+        """Draw the obstacle where the camera sees it."""
+        rect = camera.to_screen(self.rect)
+        if self.kind == "machine":
+            self.draw_machine(surface, rect)
+        elif self.kind == "crate":
+            self.draw_crates(surface, rect)
+        elif self.kind == "conveyor":
+            self.draw_conveyor(surface, rect)
+        else:
+            self.draw_pillar(surface, rect)
+
+    def draw_machine(self, surface, rect):
+        """Grey block with a control panel whose lights blink, and vents below it."""
+        pygame.draw.rect(surface, MACHINE_GREY, rect, border_radius=6)
+        pygame.draw.rect(surface, MACHINE_DARK, rect, width=3, border_radius=6)
+        panel = pygame.Rect(rect.x + 12, rect.y + 12, rect.width - 24, 28)
+        pygame.draw.rect(surface, MACHINE_DARK, panel, border_radius=4)
+        # Each machine blinks a little differently, because its position is mixed into the pattern.
+        step = pygame.time.get_ticks() // BLINK_PERIOD + self.rect.x // CRATE_SIZE
+        for i, colour in enumerate((LIGHT_GREEN, LIGHT_RED, LIGHT_GREEN)):
+            lit = (step + i) % 2 == 0
+            centre = (panel.x + 18 + i * 22, panel.centery)
+            pygame.draw.circle(surface, colour if lit else LIGHT_OFF, centre, 6)
+        for y in range(rect.y + 56, rect.bottom - 12, 14):
+            pygame.draw.line(surface, MACHINE_DARK, (rect.x + 16, y), (rect.right - 16, y), 2)
+
+    def draw_crates(self, surface, rect):
+        """A stack of wooden crates (squares with crossed planks), side by side or on top."""
+        for x in range(rect.left, rect.right, CRATE_SIZE):
+            for y in range(rect.top, rect.bottom, CRATE_SIZE):
+                crate = pygame.Rect(x, y, CRATE_SIZE, CRATE_SIZE).inflate(-4, -4)
+                pygame.draw.rect(surface, CRATE_BROWN, crate)
+                pygame.draw.rect(surface, CRATE_DARK, crate, width=3)
+                pygame.draw.line(surface, CRATE_DARK, crate.topleft, crate.bottomright, 3)
+                pygame.draw.line(surface, CRATE_DARK, crate.topright, crate.bottomleft, 3)
+
+    def draw_conveyor(self, surface, rect):
+        """A dark belt with light stripes that slide along it, and grey rails."""
+        pygame.draw.rect(surface, CONVEYOR_DARK, rect)
+        period = CONVEYOR_STRIPE_WIDTH + CONVEYOR_STRIPE_GAP
+        shift = pygame.time.get_ticks() * CONVEYOR_SPEED // 1000 % period
+        surface.set_clip(rect)
+        if rect.width >= rect.height:                    # horizontal belt: stripes slant across it
+            for left in range(rect.left - rect.height - period, rect.right, period):
+                x = left + shift
+                pygame.draw.polygon(surface, CONVEYOR_STRIPE, [
+                    (x, rect.bottom), (x + CONVEYOR_STRIPE_WIDTH, rect.bottom),
+                    (x + CONVEYOR_STRIPE_WIDTH + rect.height, rect.top), (x + rect.height, rect.top)])
+        else:                                            # vertical belt
+            for top in range(rect.top - rect.width - period, rect.bottom, period):
+                y = top + shift
+                pygame.draw.polygon(surface, CONVEYOR_STRIPE, [
+                    (rect.left, y), (rect.left, y + CONVEYOR_STRIPE_WIDTH),
+                    (rect.right, y + CONVEYOR_STRIPE_WIDTH + rect.width), (rect.right, y + rect.width)])
+        surface.set_clip(None)
+        pygame.draw.rect(surface, MACHINE_GREY, rect, width=4)
+
+    def draw_pillar(self, surface, rect):
+        """A concrete pillar with a hazard-striped edge."""
+        draw_hazard_stripes(surface, rect)
+        pygame.draw.rect(surface, PILLAR_GREY, rect.inflate(-16, -16))
+
+
+# ---------------------------------------------------------------------------
 # Player
 # ---------------------------------------------------------------------------
 
@@ -223,8 +339,8 @@ class Player:
         # Angle in radians: 0 = right, pi/2 = down (the screen's y axis points down).
         self.facing = 0.0
 
-    def update(self, dt, keys, bounds):
-        """Move with the arrow keys / WASD, stay inside bounds, turn to face the movement."""
+    def update(self, dt, keys, bounds, obstacles):
+        """Move with the arrow keys / WASD, stay inside bounds and out of obstacles, face the movement."""
         direction = pygame.Vector2(0, 0)
         if keys[pygame.K_LEFT] or keys[pygame.K_a]:
             direction.x -= 1
@@ -235,16 +351,41 @@ class Player:
         if keys[pygame.K_DOWN] or keys[pygame.K_s]:
             direction.y += 1
 
+        step = pygame.Vector2(0, 0)
         if direction.length_squared() > 0:
             # Normalising makes a diagonal exactly as fast as a straight line.
             direction.normalize_ip()
-            self.pos += direction * PLAYER_SPEED * dt
+            step = direction * PLAYER_SPEED * dt
             self.turn_towards(math.atan2(direction.y, direction.x), dt)
+        self.move(step, bounds, obstacles)
 
+    def move(self, step, bounds, obstacles):
+        """Move by step, one axis at a time, and stop at the edge of anything solid.
+
+        Handling x and y separately is what makes the robot slide along a wall when you
+        push diagonally into it: the blocked axis stops, the free axis keeps going.
+        """
         half = PLAYER_SIZE / 2
-        self.pos.x = clamp(self.pos.x, bounds.left + half, bounds.right - half)
-        self.pos.y = clamp(self.pos.y, bounds.top + half, bounds.bottom - half)
-        self.rect.center = (round(self.pos.x), round(self.pos.y))
+
+        self.pos.x = clamp(self.pos.x + step.x, bounds.left + half, bounds.right - half)
+        self.rect.centerx = round(self.pos.x)
+        for obstacle in obstacles:
+            if self.rect.colliderect(obstacle.rect):
+                if step.x > 0:                       # moving right: stop at its left side
+                    self.rect.right = obstacle.rect.left
+                elif step.x < 0:                     # moving left: stop at its right side
+                    self.rect.left = obstacle.rect.right
+                self.pos.x = self.rect.centerx
+
+        self.pos.y = clamp(self.pos.y + step.y, bounds.top + half, bounds.bottom - half)
+        self.rect.centery = round(self.pos.y)
+        for obstacle in obstacles:
+            if self.rect.colliderect(obstacle.rect):
+                if step.y > 0:                       # moving down: stop at its top
+                    self.rect.bottom = obstacle.rect.top
+                elif step.y < 0:                     # moving up: stop at its bottom
+                    self.rect.top = obstacle.rect.bottom
+                self.pos.y = self.rect.centery
 
     def turn_towards(self, target_angle, dt):
         """Rotate facing towards target_angle by the shortest way, at a limited speed."""
@@ -292,6 +433,7 @@ class Game:
         self.bounds = pygame.Rect(WALL_THICKNESS, WALL_THICKNESS,
                                   WORLD_WIDTH - 2 * WALL_THICKNESS,
                                   WORLD_HEIGHT - 2 * WALL_THICKNESS)
+        self.obstacles = [Obstacle(*data) for data in OBSTACLES]
         self.player = Player(WORLD_WIDTH / 2, WORLD_HEIGHT / 2)
         self.camera = Camera()
         self.camera.snap(self.player.pos)
@@ -299,8 +441,9 @@ class Game:
     def run(self):
         """Main loop: one pass through it is one frame."""
         while self.running:
-            # Wait so we run at FPS; dt is the seconds since the last frame.
-            dt = self.clock.tick(FPS) / 1000
+            # Wait so we run at FPS; dt is the seconds since the last frame (capped at MAX_DT,
+            # because after a freeze, like dragging the window, one huge step would skip walls).
+            dt = min(self.clock.tick(FPS) / 1000, MAX_DT)
 
             for event in pygame.event.get():
                 self.handle_event(event)
@@ -318,13 +461,16 @@ class Game:
 
         Later this will also move the drones and check collisions.
         """
-        self.player.update(dt, pygame.key.get_pressed(), self.bounds)
+        self.player.update(dt, pygame.key.get_pressed(), self.bounds, self.obstacles)
         self.camera.update(self.player.pos, dt)    # after the player, so it follows the new position
 
     def draw(self):
         """Draw the whole frame, then show it on the screen."""
         # Map layer: copy the part of the floor the camera sees, then draw things on top of it.
         self.screen.blit(self.floor, (0, 0), self.camera.view)
+        for obstacle in self.obstacles:
+            if self.camera.can_see(obstacle.rect):      # skip the ones off screen
+                obstacle.draw(self.screen, self.camera)
         self.player.draw(self.screen, self.camera)
         pygame.display.flip()
 
