@@ -10,10 +10,12 @@ Run it with:  python game.py
 Work in progress, built step by step (see docs/WORK_PLAN.md): so far the window,
 the game loop, the purple robot you drive with the arrow keys or WASD, and the big
 factory floor with machines, crates, conveyors and pillars in the way, a camera
-that follows the robot, and the welcome / playing / game over screens.
+that follows the robot, the welcome / playing / game over screens, and security
+drones that patrol, chase the robot when they spot it, and search where they lost it.
 """
 
 import math
+import random
 
 import pygame
 
@@ -67,6 +69,8 @@ LIGHT_GREEN = (70, 220, 110)     # blinking lights on the machines
 LIGHT_RED = (235, 70, 70)
 LIGHT_OFF = (40, 44, 52)
 DRONE_RED = (220, 40, 40)
+DRONE_DARK = (120, 20, 25)
+ROTOR_GREY = (150, 155, 165)
 BATTERY_YELLOW = (255, 220, 0)
 WHITE = (255, 255, 255)
 TEXT_GREY = (190, 195, 210)
@@ -78,6 +82,7 @@ PLAYER_SPEED = 260               # pixels per second
 PLAYER_TURN_SPEED = 14           # radians per second the robot turns to face its direction
 PLAYER_LIVES = 3
 INVINCIBLE_TIME = 1.5            # seconds of invincibility after a hit
+INVINCIBLE_BLINK = 100           # milliseconds the robot is shown / hidden while invincible
 
 # Camera
 CAMERA_SMOOTHING = 8             # higher = follows the robot more tightly
@@ -90,10 +95,21 @@ CONVEYOR_STRIPE_WIDTH = 14
 CONVEYOR_STRIPE_GAP = 26
 
 # Drones
-DRONE_RADIUS = 16
-DRONE_SPEED = 150                # pixels per second
+DRONE_RADIUS = 16                # touching distance (and half the size of its collision box)
+DRONE_SPEED = 150                # pixels per second while patrolling or searching
+DRONE_CHASE_SPEED = 185          # while chasing; slower than the robot, so you can always escape
 DRONE_START_COUNT = 6
-CHASE_RANGE = 350                # a chasing drone notices the robot this close
+CHASE_RANGE = 350                # a drone notices the robot this close, if no obstacle blocks its view
+LOSE_RANGE = 500                 # a chasing drone loses the robot beyond this distance
+SEARCH_TIME = 3.0                # seconds a drone searches where it last saw the robot
+NOTICE_COOLDOWN = 2.0            # seconds a drone ignores the robot after hitting it
+SCAN_TURN_SPEED = 3.0            # radians per second a searching drone turns, looking around
+ROTOR_SPIN_SPEED = 25            # radians per second (only for drawing)
+
+# Drone states
+DRONE_PATROL = "patrol"          # flying straight, bouncing off walls and obstacles
+DRONE_CHASE = "chase"            # flying straight at the robot
+DRONE_SEARCH = "search"          # lost the robot: checking where it was last seen
 
 # Spawning
 SPAWN_SAFE_DISTANCE = 400        # drones/batteries never appear this close to the robot
@@ -107,7 +123,6 @@ SURVIVAL_POINTS_PER_SECOND = 1
 # Levels
 POINTS_PER_LEVEL = 50
 LEVEL_SPEED_FACTOR = 1.10        # drones get 10% faster each level
-CHASE_FROM_LEVEL = 4
 
 
 # ---------------------------------------------------------------------------
@@ -117,6 +132,79 @@ CHASE_FROM_LEVEL = 4
 def clamp(value, low, high):
     """Keep value between low and high."""
     return max(low, min(high, value))
+
+
+def random_direction():
+    """A Vector2 of length 1 pointing in a random direction."""
+    angle = random.uniform(0, math.tau)
+    return pygame.Vector2(math.cos(angle), math.sin(angle))
+
+
+def move_and_collide(pos, rect, step, bounds, obstacles):
+    """Move a body by step, one axis at a time, stopping at the map edge and at obstacles.
+
+    pos (the centre, a Vector2) and rect (the hitbox) are both updated.
+    Returns (hit_x, hit_y): whether something blocked the movement along each axis.
+    Handling x and y separately is what makes things slide along a wall when they move
+    diagonally into it: the blocked axis stops, the free axis keeps going.
+    """
+    pos.x += step.x
+    rect.centerx = round(pos.x)
+    hit_x = False
+    if rect.left < bounds.left:
+        rect.left, hit_x = bounds.left, True
+    elif rect.right > bounds.right:
+        rect.right, hit_x = bounds.right, True
+    for obstacle in obstacles:
+        if rect.colliderect(obstacle.rect):
+            if step.x > 0:                       # moving right: stop at its left side
+                rect.right = obstacle.rect.left
+            elif step.x < 0:                     # moving left: stop at its right side
+                rect.left = obstacle.rect.right
+            hit_x = True
+    if hit_x:
+        pos.x = rect.centerx
+
+    pos.y += step.y
+    rect.centery = round(pos.y)
+    hit_y = False
+    if rect.top < bounds.top:
+        rect.top, hit_y = bounds.top, True
+    elif rect.bottom > bounds.bottom:
+        rect.bottom, hit_y = bounds.bottom, True
+    for obstacle in obstacles:
+        if rect.colliderect(obstacle.rect):
+            if step.y > 0:                       # moving down: stop at its top
+                rect.bottom = obstacle.rect.top
+            elif step.y < 0:                     # moving up: stop at its bottom
+                rect.top = obstacle.rect.bottom
+            hit_y = True
+    if hit_y:
+        pos.y = rect.centery
+
+    return hit_x, hit_y
+
+
+def random_free_position(size, obstacles, bounds, away_from, min_distance):
+    """A random spot for a size x size object: inside bounds, SPAWN_MARGIN clear of every
+    obstacle, and at least min_distance from away_from (usually the robot).
+
+    If no spot that far away turns up in 200 tries, the farthest free spot found is used.
+    """
+    best, best_distance = None, -1
+    for _ in range(200):
+        area = pygame.Rect(0, 0, size + 2 * SPAWN_MARGIN, size + 2 * SPAWN_MARGIN)
+        area.center = (random.randint(bounds.left + area.width // 2, bounds.right - area.width // 2),
+                       random.randint(bounds.top + area.height // 2, bounds.bottom - area.height // 2))
+        if any(area.colliderect(obstacle.rect) for obstacle in obstacles):
+            continue
+        spot = pygame.Vector2(area.center)
+        distance = spot.distance_to(away_from)
+        if distance >= min_distance:
+            return spot
+        if distance > best_distance:
+            best, best_distance = spot, distance
+    return best
 
 
 # ---------------------------------------------------------------------------
@@ -351,9 +439,13 @@ class Player:
         self.rect.center = (round(x), round(y))
         # Angle in radians: 0 = right, pi/2 = down (the screen's y axis points down).
         self.facing = 0.0
+        self.lives = PLAYER_LIVES
+        self.invincible_timer = 0.0      # > 0 means drones can't hurt the robot right now
 
     def update(self, dt, keys, bounds, obstacles):
         """Move with the arrow keys / WASD, stay inside bounds and out of obstacles, face the movement."""
+        self.invincible_timer = max(0.0, self.invincible_timer - dt)
+
         direction = pygame.Vector2(0, 0)
         if keys[pygame.K_LEFT] or keys[pygame.K_a]:
             direction.x -= 1
@@ -370,35 +462,15 @@ class Player:
             direction.normalize_ip()
             step = direction * PLAYER_SPEED * dt
             self.turn_towards(math.atan2(direction.y, direction.x), dt)
-        self.move(step, bounds, obstacles)
+        move_and_collide(self.pos, self.rect, step, bounds, obstacles)
 
-    def move(self, step, bounds, obstacles):
-        """Move by step, one axis at a time, and stop at the edge of anything solid.
-
-        Handling x and y separately is what makes the robot slide along a wall when you
-        push diagonally into it: the blocked axis stops, the free axis keeps going.
-        """
-        half = PLAYER_SIZE / 2
-
-        self.pos.x = clamp(self.pos.x + step.x, bounds.left + half, bounds.right - half)
-        self.rect.centerx = round(self.pos.x)
-        for obstacle in obstacles:
-            if self.rect.colliderect(obstacle.rect):
-                if step.x > 0:                       # moving right: stop at its left side
-                    self.rect.right = obstacle.rect.left
-                elif step.x < 0:                     # moving left: stop at its right side
-                    self.rect.left = obstacle.rect.right
-                self.pos.x = self.rect.centerx
-
-        self.pos.y = clamp(self.pos.y + step.y, bounds.top + half, bounds.bottom - half)
-        self.rect.centery = round(self.pos.y)
-        for obstacle in obstacles:
-            if self.rect.colliderect(obstacle.rect):
-                if step.y > 0:                       # moving down: stop at its top
-                    self.rect.bottom = obstacle.rect.top
-                elif step.y < 0:                     # moving up: stop at its bottom
-                    self.rect.top = obstacle.rect.bottom
-                self.pos.y = self.rect.centery
+    def hit(self):
+        """A drone touched the robot. Lose a life unless invincible; True if a life was lost."""
+        if self.invincible_timer > 0:
+            return False
+        self.lives -= 1
+        self.invincible_timer = INVINCIBLE_TIME
+        return True
 
     def turn_towards(self, target_angle, dt):
         """Rotate facing towards target_angle by the shortest way, at a limited speed."""
@@ -407,7 +479,12 @@ class Player:
         self.facing = (self.facing + clamp(difference, -max_step, max_step)) % math.tau
 
     def draw(self, surface, camera):
-        """Draw the robot: antenna, rounded purple body, then eyes looking ahead."""
+        """Draw the robot: antenna, rounded purple body, then eyes looking ahead.
+
+        While invincible after a hit, it blinks: every other INVINCIBLE_BLINK ms it isn't drawn.
+        """
+        if self.invincible_timer > 0 and pygame.time.get_ticks() // INVINCIBLE_BLINK % 2:
+            return
         body = camera.to_screen(self.rect)
         centre = pygame.Vector2(body.center)
         forward = pygame.Vector2(math.cos(self.facing), math.sin(self.facing))
@@ -428,13 +505,124 @@ class Player:
 
 
 # ---------------------------------------------------------------------------
+# Drone
+# ---------------------------------------------------------------------------
+
+class Drone:
+    """A red security drone with three behaviours (states):
+
+    PATROL  fly in a straight line and bounce off walls and obstacles.
+    CHASE   the robot is within CHASE_RANGE and no obstacle blocks the view: fly straight at it.
+    SEARCH  the robot got away (too far, or hidden behind an obstacle): fly to where it was
+            last seen and look around for SEARCH_TIME seconds, then go back to patrolling.
+    """
+
+    def __init__(self, x, y):
+        self.pos = pygame.Vector2(x, y)
+        self.rect = pygame.Rect(0, 0, 2 * DRONE_RADIUS, 2 * DRONE_RADIUS)
+        self.rect.center = (round(x), round(y))
+        self.last_seen = None            # where the robot was when the drone last saw it
+        self.search_timer = 0.0
+        self.cooldown = 0.0              # > 0 means the drone ignores the robot (just hit it)
+        self.start_patrol()
+
+    def start_patrol(self, direction=None):
+        """Patrol in the given direction, or in a random one."""
+        if direction is None or direction.length_squared() == 0:
+            direction = random_direction()
+        self.state = DRONE_PATROL
+        self.velocity = direction.normalize() * DRONE_SPEED
+        self.facing = math.atan2(self.velocity.y, self.velocity.x)
+
+    def can_see(self, target, obstacles):
+        """True if target is in range and the straight line to it doesn't cross an obstacle."""
+        if self.cooldown > 0:
+            return False
+        view_range = LOSE_RANGE if self.state == DRONE_CHASE else CHASE_RANGE
+        if self.pos.distance_to(target) > view_range:
+            return False
+        return not any(obstacle.rect.clipline(self.pos, target) for obstacle in obstacles)
+
+    def update(self, dt, bounds, obstacles, player):
+        """Decide what to do (notice, chase, search, patrol), then move."""
+        self.cooldown = max(0.0, self.cooldown - dt)
+
+        if self.can_see(player.pos, obstacles):
+            self.state = DRONE_CHASE
+            self.last_seen = player.pos.copy()
+        elif self.state == DRONE_CHASE:          # just lost sight of it
+            self.state = DRONE_SEARCH
+            self.search_timer = SEARCH_TIME
+
+        if self.state == DRONE_CHASE:
+            self.fly_towards(player.pos, DRONE_CHASE_SPEED, dt, bounds, obstacles)
+        elif self.state == DRONE_SEARCH:
+            if self.pos.distance_to(self.last_seen) > 2:
+                self.fly_towards(self.last_seen, DRONE_SPEED, dt, bounds, obstacles)
+            else:
+                self.facing += SCAN_TURN_SPEED * dt          # arrived: look around
+            self.search_timer -= dt
+            if self.search_timer <= 0:
+                self.start_patrol()
+        else:
+            hit_x, hit_y = move_and_collide(self.pos, self.rect, self.velocity * dt, bounds, obstacles)
+            if hit_x:
+                self.velocity.x = -self.velocity.x               # bounce
+            if hit_y:
+                self.velocity.y = -self.velocity.y
+            self.facing = math.atan2(self.velocity.y, self.velocity.x)
+
+    def fly_towards(self, target, speed, dt, bounds, obstacles):
+        """Fly straight at target without overshooting it; slide along anything in the way."""
+        offset = pygame.Vector2(target) - self.pos
+        if offset.length_squared() == 0:
+            return
+        self.facing = math.atan2(offset.y, offset.x)
+        if offset.length() > speed * dt:
+            offset.scale_to_length(speed * dt)
+        move_and_collide(self.pos, self.rect, offset, bounds, obstacles)
+
+    def back_off(self, away_from):
+        """After hitting the robot: fly away from it and ignore it for NOTICE_COOLDOWN seconds."""
+        self.start_patrol(self.pos - away_from)
+        self.cooldown = NOTICE_COOLDOWN
+
+    def touches(self, rect):
+        """True if the drone's circle overlaps rect (uses the point of rect closest to the drone)."""
+        closest = (clamp(self.pos.x, rect.left, rect.right), clamp(self.pos.y, rect.top, rect.bottom))
+        return self.pos.distance_squared_to(closest) < DRONE_RADIUS ** 2
+
+    def draw(self, surface, camera, font):
+        """Four spinning rotors, a red body, a sensor eye and "!" (chasing) or "?" (searching)."""
+        centre = pygame.Vector2(camera.to_screen(self.rect).center)
+        spin = pygame.time.get_ticks() / 1000 * ROTOR_SPIN_SPEED
+        for corner in range(4):
+            angle = math.pi / 4 + corner * math.pi / 2
+            rotor = centre + pygame.Vector2(math.cos(angle), math.sin(angle)) * 13
+            pygame.draw.line(surface, MACHINE_DARK, centre, rotor, 4)
+            pygame.draw.circle(surface, ROTOR_GREY, rotor, 6, width=2)
+            blade = pygame.Vector2(math.cos(spin + corner), math.sin(spin + corner)) * 6
+            pygame.draw.line(surface, ROTOR_GREY, rotor - blade, rotor + blade, 2)
+
+        pygame.draw.circle(surface, DRONE_RED, centre, 10)
+        pygame.draw.circle(surface, DRONE_DARK, centre, 10, width=2)
+        chasing = self.state == DRONE_CHASE
+        eye = centre + pygame.Vector2(math.cos(self.facing), math.sin(self.facing)) * 5
+        pygame.draw.circle(surface, HAZARD_YELLOW if chasing else WHITE, eye, 4)
+
+        if self.state != DRONE_PATROL:
+            icon = font.render("!" if chasing else "?", True, HAZARD_YELLOW if chasing else WHITE)
+            surface.blit(icon, icon.get_rect(center=(centre.x, centre.y - 30)))
+
+
+# ---------------------------------------------------------------------------
 # Game
 # ---------------------------------------------------------------------------
 
 class Game:
     """Owns the window, runs the main loop and switches between the game states.
 
-    WELCOME --any key--> PLAYING --Esc (placeholder until lives exist)--> GAME_OVER
+    WELCOME --any key--> PLAYING --last life lost--> GAME_OVER
     GAME_OVER --R / Enter--> PLAYING (a fresh round)      GAME_OVER --Esc / Q--> exit
     """
 
@@ -463,10 +651,17 @@ class Game:
         self.state = STATE_WELCOME
 
     def reset(self):
-        """Set up a fresh round: robot back in the middle of the map, camera on it."""
+        """Set up a fresh round: robot back in the middle with full lives, camera on it, new drones."""
         self.player = Player(WORLD_WIDTH / 2, WORLD_HEIGHT / 2)
         self.camera = Camera()
         self.camera.snap(self.player.pos)
+        self.drones = [self.spawn_drone() for _ in range(DRONE_START_COUNT)]
+
+    def spawn_drone(self):
+        """A new drone at a random free spot, far enough from the robot not to notice it at once."""
+        spot = random_free_position(2 * DRONE_RADIUS, self.obstacles, self.bounds,
+                                    self.player.pos, SPAWN_SAFE_DISTANCE)
+        return Drone(spot.x, spot.y)
 
     def run(self):
         """Main loop: one pass through it is one frame."""
@@ -488,9 +683,6 @@ class Game:
         elif event.type == pygame.KEYDOWN:
             if self.state == STATE_WELCOME:
                 self.state = STATE_PLAYING                      # any key starts the game
-            elif self.state == STATE_PLAYING:
-                if event.key == pygame.K_ESCAPE:
-                    self.state = STATE_GAME_OVER                # placeholder: lives will end the game in step 6
             elif self.state == STATE_GAME_OVER:
                 if event.key in (pygame.K_r, pygame.K_RETURN, pygame.K_KP_ENTER):
                     self.reset()
@@ -503,13 +695,27 @@ class Game:
         if self.state != STATE_PLAYING:
             return
         self.player.update(dt, pygame.key.get_pressed(), self.bounds, self.obstacles)
+        for drone in self.drones:
+            drone.update(dt, self.bounds, self.obstacles, self.player)
         self.camera.update(self.player.pos, dt)    # after the player, so it follows the new position
+        self.check_collisions()
+
+    def check_collisions(self):
+        """A drone touching the robot costs a life (unless invincible); no lives left ends the game."""
+        for drone in self.drones:
+            if drone.touches(self.player.rect) and self.player.hit():
+                drone.back_off(self.player.pos)
+                if self.player.lives == 0:
+                    self.state = STATE_GAME_OVER
+                return                                  # at most one hit per frame
 
     def draw(self):
         """Draw the whole frame, then show it on the screen."""
         self.draw_world()
         if self.state == STATE_WELCOME:
             self.draw_welcome()
+        elif self.state == STATE_PLAYING:
+            self.draw_hud()
         elif self.state == STATE_GAME_OVER:
             self.draw_game_over()
         pygame.display.flip()
@@ -521,11 +727,25 @@ class Game:
             if self.camera.can_see(obstacle.rect):      # skip the ones off screen
                 obstacle.draw(self.screen, self.camera)
         self.player.draw(self.screen, self.camera)
+        for drone in self.drones:                       # drones fly, so they go on top
+            if self.camera.can_see(drone.rect.inflate(20, 80)):   # room for rotors and the "!"
+                drone.draw(self.screen, self.camera, self.text_font)
 
-    def draw_text(self, text, font, colour, centre):
-        """Draw text centred on a screen position (not shifted by the camera)."""
+    def draw_hud(self):
+        """Screen layer while playing. For now only the lives; step 7 adds score, level and more."""
+        label = self.draw_text("Lives", self.text_font, WHITE, (16, 14), anchor="topleft")
+        for i in range(self.player.lives):
+            icon = pygame.Rect(label.right + 12 + i * 28, label.centery - 10, 20, 20)
+            pygame.draw.rect(self.screen, PURPLE, icon, border_radius=4)
+            pygame.draw.rect(self.screen, PURPLE_LIGHT, icon, width=2, border_radius=4)
+
+    def draw_text(self, text, font, colour, position, anchor="center"):
+        """Draw text at a screen position (not shifted by the camera).
+
+        anchor says which point of the text sits at position, e.g. "center" or "topleft".
+        """
         image = font.render(text, True, colour)
-        rect = image.get_rect(center=centre)
+        rect = image.get_rect(**{anchor: position})
         self.screen.blit(image, rect)
         return rect
 

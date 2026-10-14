@@ -446,3 +446,82 @@ and the game states around it, including a placeholder game over state.
 **Files changed:** `game.py`, `docs/GAME_PLAN.md`, `docs/WORK_PLAN.md`, `docs/LOGBOOK.md`
 
 **Suggested commit:** `feat: add welcome screen and game state machine`
+
+**Git actions (student):** `ef2892d` "feat: add welcome screen and game state machine" on `Game`; then
+created the branch `feature/drones` for step 6.
+
+---
+
+## Entry 011 — 2026-10-15 — Step 6: drones that notice, chase and search
+
+**Prompt (verbatim):**
+> lets go, make the drones look for the robot if they notice him nearby
+
+**Intent:** Do step 6 (drones, collisions, lives, game over at 0 lives), with one change to the plan:
+the drones should notice the robot when it's nearby and go looking for it. In the plan, only some
+drones chased, and only from level 4.
+
+**What the AI did:**
+- Checked the repo (read-only): on `feature/drones`, step 5 committed (`ef2892d`).
+- Designed the drone behaviour as three states, like a simple robot controller:
+  **patrol** (straight lines, bounce off walls and obstacles) → **chase** (robot within 350 px and
+  in line of sight) → **search** (lost the robot: fly to where it was last seen, look around for 3 s)
+  → patrol again.
+- Added to `game.py`:
+  - `class Drone`: `update()` first decides the behaviour, then moves; `can_see()` checks range and
+    whether the straight line to the robot crosses an obstacle (`Rect.clipline`); `fly_towards()`,
+    `start_patrol()`, `back_off()`, `touches()` (circle vs rectangle); `draw()`: four spinning rotors,
+    a red body, a sensor eye, and "!" when chasing or "?" when searching;
+  - helpers `move_and_collide()` (now shared by the robot and the drones — the robot's old `move()`
+    was moved into it), `random_direction()` and `random_free_position()`;
+  - in `Player`: `lives`, `invincible_timer`, `hit()` and the blink while invincible;
+  - in `Game`: 6 drones spawned per round at random free spots at least 400 px from the robot;
+    `check_collisions()` (one life per hit, game over at 0 lives); drones drawn on top of the robot;
+    a minimal lives display in the top-left (the full HUD comes in step 7);
+  - removed the temporary Esc key from step 5, and the now unused `CHASE_FROM_LEVEL` constant.
+- Tested with a script outside the repo (53 checks, all passed). The main ones:
+  - **spawning:** 200 rounds of spawning are never inside an obstacle or near the robot;
+  - **patrol:** drones bounce off obstacles and walls and keep a constant speed;
+  - **noticing:** a drone notices at 300 px but not at 360 px, and not through a machine, but does at
+    the same distance with a clear view; it keeps chasing until 500 px;
+  - **escaping:** the robot outruns a chasing drone in the open;
+  - **searching:** losing the robot (distance, or hiding behind a machine) starts a search at the last
+    seen spot, then the drone looks around and patrols again after 3 s; it re-chases if it sees the robot;
+  - **hits:** two drones touching at once take only one life; invincibility works; the third hit
+    means game over; R gives 3 lives and 6 new drones; the 2 s cooldown after a hit works;
+  - **fuzz:** 30 000 frames of the whole game with random driving: nobody inside an obstacle or
+    outside the map, no drone faster than the chase speed, and every behaviour change happens in
+    real play;
+  - **cost:** update + draw take about 0.3 ms per frame.
+  Regression: the step 3, 4 and 5 tests still pass. The step 5 copy had two adjustments: it reaches
+  game over by setting the state instead of pressing Esc, and its draw-text spy accepts the new
+  `anchor` argument. I looked at screenshots of drones in all three states and the lives display.
+- Updated `docs/GAME_PLAN.md` to v4 and `docs/WORK_PLAN.md` to v2.2 (step 6 tests, step 9 changed).
+
+**Decisions:**
+- **Drones chase from level 1 instead of level 4** — the student's request. To keep it fair:
+  - the chase speed (185 px/s) is slower than the robot (260 px/s), so you can always run away;
+  - a drone only notices what it can see, so obstacles are hiding places;
+  - after a hit, that drone backs off and ignores the robot for 2 s, so the same drone can't hit
+    again the moment the invincibility ends.
+- **Line of sight with `Rect.clipline`** instead of a vision cone — the drone's sensor sees all
+  around, which is simple and still makes hiding work.
+- **Lose range (500) bigger than notice range (350)** — otherwise a drone at about 350 px would
+  switch between chasing and searching every frame.
+- **Searching ends after 3 s even if the drone can't reach the spot** (for example, blocked by a
+  crate) — so it can never get stuck in that state.
+- **Step 9 changes:** levels no longer add chasing (it's there from the start); they only make drones
+  faster and add one, and the chase speed is capped at 95 % of the robot's so escape stays possible.
+- **Removed the temporary Esc key** — losing all lives now ends the round, and Esc during play could
+  end a good run by accident. Closing the window still quits at any time.
+- **A minimal lives display in this step** (the word "Lives" and purple squares) — the step's test
+  "a hit costs a life" can't be checked without seeing the lives. Step 7 adds the full HUD.
+- **One movement helper for robot and drones** — the same "x then y, stop at walls" code was going to
+  be written twice.
+- Measured: a robot that never moves is found and loses all 3 lives after 7–21 s (10 rounds). That
+  feels right for level 1, since a moving player can run and hide.
+- Not tested: playing with real key presses — the student does that.
+
+**Files changed:** `game.py`, `docs/GAME_PLAN.md`, `docs/WORK_PLAN.md`, `docs/LOGBOOK.md`
+
+**Suggested commit:** `feat: add drones that chase and search, collisions and lives`

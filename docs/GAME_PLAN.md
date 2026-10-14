@@ -1,6 +1,6 @@
 # Game Plan — *Robo Rescue: Battery Run*
 
-**Version:** v3.4 (2026-10-15) · **Status:** concept agreed; code plan ready; movement scheme to be confirmed
+**Version:** v4 (2026-10-15) · **Status:** concept agreed; code plan ready; movement scheme to be confirmed
 
 This document describes **what** the game is. **How and when** it gets built, step by step,
 is in [WORK_PLAN.md](WORK_PLAN.md).
@@ -9,7 +9,7 @@ is in [WORK_PLAN.md](WORK_PLAN.md).
 
 A robot-themed arcade survival game, which suits a Robot Programming course.
 You steer a small **purple maintenance robot** around a **large factory floor**. You collect
-**batteries** scattered across the map and dodge **security drones** that patrol it. The map is
+**batteries** scattered across the map and dodge **security drones** that patrol it, chase the robot when they spot it, and search where they lost it. The map is
 bigger than the screen, so the **camera follows the robot**. The floor is not empty: **machines,
 crates, conveyor belts and pillars** block the way, so you have to plan a route, and you can hide
 behind them. Drones get faster and more numerous as your score goes up. Each drone hit costs a
@@ -54,12 +54,12 @@ added later as an optional second control mode.
 | Element | Description |
 |---|---|
 | **Player** | Purple robot (rounded square body, eyes, antenna). Can't leave the map or drive through obstacles; it slides along them. |
-| **Obstacles** | Solid machines, crates, conveyors and pillars. They block movement and give cover from drones. |
+| **Obstacles** | Solid machines, crates, conveyors and pillars. They block movement and block the drones' view, so you can hide behind them. |
 | **Batteries** | Yellow items. **5 on the map at once**, placed at random free spots (never inside or touching an obstacle) away from the robot. Collecting one gives **+10** and a new one appears somewhere else. |
-| **Drones** | Red circles that move in straight lines and bounce off the map walls and obstacles. They start spread over the map, never close to the robot. Touching one costs a life. |
+| **Drones** | Red quad-rotor drones. They start spread over the map, never close to the robot. Each one has three behaviours: **patrol** — fly straight and bounce off walls and obstacles; **chase** — when the robot is within 350 px and no obstacle blocks the view, fly straight at it (a yellow "!" appears); **search** — when the robot gets away (more than 500 px, or hidden behind an obstacle), fly to where it was last seen and look around for 3 s (a white "?"), then patrol again. Chasing drones are slower than the robot, so you can outrun them. Touching one costs a life, and that drone backs off and ignores the robot for 2 s. |
 | **Lives** | 3. After a hit the robot blinks and is invincible for 1.5 s, so one collision can't take several lives. |
 | **Survival bonus** | **+1** point per second survived. |
-| **Levels** | Every 50 points: drones speed up by 10% and a new drone joins. From level 4, some drones **chase** the robot when it's nearby. |
+| **Levels** | Every 50 points: drones speed up by 10% and a new drone joins. The chase speed never goes above 95 % of the robot's speed, so escaping stays possible. |
 
 ## 5. Controls
 
@@ -70,7 +70,6 @@ added later as an optional second control mode.
 | P | Pause / resume |
 | R / Enter | Play again (end screen) |
 | Esc / Q | Exit (end screen) |
-| Esc *(temporary)* | During play: ends the round, until lives exist in step 6 (decide then whether to keep it) |
 
 ## 6. Screens (game states)
 
@@ -93,12 +92,12 @@ WELCOME ──any key──▶ PLAYING ──lives = 0──▶ GAME_OVER ──
 |---|---|---|
 | 2 | Welcome screen | WELCOME state waits for any key |
 | 3 | Player control | Arrow keys / WASD in 8 directions |
-| 4 | Obstacles / enemies | Solid obstacles to steer around; drones move on their own and bounce; some chase the player from level 4 |
+| 4 | Obstacles / enemies | Solid obstacles to steer around; drones move on their own — patrol, chase the robot when they see it, search where they lost it |
 | 5 | Collisions | Drone hit costs a life; 0 lives ends the game |
 | 6 | Score system | +10 per battery, +1 per second survived |
 | 7 | Current score | HUD shows score, lives and level |
 | 8 | End game screen | Final score + play again (R) or exit (Esc) |
-| 9 | Increasing difficulty | Faster and more drones per level, chasing drones; `pygame.time.Clock` at 60 FPS |
+| 9 | Increasing difficulty | Faster and more drones per level; `pygame.time.Clock` at 60 FPS |
 | 10 | Player visible in purple | `PURPLE = (128, 0, 200)` robot body |
 | 11 | Screen size | `SCREEN_WIDTH, SCREEN_HEIGHT = 800, 600`, used everywhere |
 
@@ -113,11 +112,11 @@ The whole game is one file (assignment requirement), split into clearly marked s
 2. Constants          screen, world, FPS, colours, sizes, speeds, scoring, level rules
 3. Map                build_floor() — floor, grid, markings and walls drawn once onto one big surface (step 3);
                       OBSTACLES — the hand-designed list of (x, y, width, height, kind) (step 4)
-4. Helpers            clamp(), random_free_position()
+4. Helpers            clamp(), random_direction(), move_and_collide(), random_free_position()
 5. class Camera       smooth follow, clamped to the world; world → screen conversion
 6. class Obstacle     a solid rectangle of a given kind; draws itself
 7. class Player       the purple robot: movement, facing, obstacle collision, lives, blink
-8. class Drone        red enemy: bounce, optional chase, obstacle collision
+8. class Drone        red enemy: patrol / chase / search behaviours, obstacle collision
 9. class Battery      yellow pickup
 10. class Game        state machine, spawning, collisions, score, levels, HUD, screens
 11. main()            pygame.init(), Game().run(), pygame.quit()
@@ -142,10 +141,10 @@ The whole game is one file (assignment requirement), split into clearly marked s
 | Camera | `CAMERA_SMOOTHING = 8` (higher = follows more tightly) |
 | Screens | `STATE_WELCOME`, `STATE_PLAYING`, `STATE_GAME_OVER` · `TITLE_FONT_SIZE = 110`, `HEADING_FONT_SIZE = 64`, `TEXT_FONT_SIZE = 34` · `OVERLAY_ALPHA = 170` (how dark the map is behind the text) · `PROMPT_BLINK_PERIOD = 500` (ms) · colour `TEXT_GREY` |
 | Obstacles | `CRATE_SIZE = 80` · `BLINK_PERIOD = 600` (ms) · `CONVEYOR_SPEED = 40` (px/s) · `CONVEYOR_STRIPE_WIDTH = 14` · `CONVEYOR_STRIPE_GAP = 26` |
-| Drones | `DRONE_RADIUS = 16` · `DRONE_SPEED = 150` · `DRONE_START_COUNT = 6` · `CHASE_RANGE = 350` |
+| Drones | `DRONE_RADIUS = 16` · `DRONE_SPEED = 150` (patrol, search) · `DRONE_CHASE_SPEED = 185` (robot: 260) · `DRONE_START_COUNT = 6` · `CHASE_RANGE = 350` (notice) · `LOSE_RANGE = 500` · `SEARCH_TIME = 3.0` · `NOTICE_COOLDOWN = 2.0` · `SCAN_TURN_SPEED = 3.0` · `ROTOR_SPIN_SPEED = 25` · states `DRONE_PATROL`, `DRONE_CHASE`, `DRONE_SEARCH` · colours `DRONE_DARK`, `ROTOR_GREY` · `INVINCIBLE_BLINK = 100` (ms) |
 | Spawning | `SPAWN_SAFE_DISTANCE = 400` (drones/batteries never appear this close to the robot) · `SPAWN_MARGIN = 20` (gap kept from obstacles) |
 | Score | `BATTERY_COUNT = 5` · `BATTERY_POINTS = 10` · `SURVIVAL_POINTS_PER_SECOND = 1` |
-| Levels | `POINTS_PER_LEVEL = 50` · `LEVEL_SPEED_FACTOR = 1.10` · `CHASE_FROM_LEVEL = 4` |
+| Levels | `POINTS_PER_LEVEL = 50` · `LEVEL_SPEED_FACTOR = 1.10` |
 
 ### 8.3 Obstacles
 
@@ -196,8 +195,11 @@ The real layout is the `OBSTACLES` list in `game.py` (checked by a script for th
 - **Drones — same idea, but they bounce.** If moving along x makes a drone overlap an obstacle, it
   is pushed out and its x velocity is reversed; the same for y. Collision uses the square around
   the circle, which is accurate enough at this size.
-- **Chasing drones** (level 4+) also slide along obstacles, so **hiding behind a machine is a real
-  tactic**. No path-finding is needed.
+- **Chasing and searching drones** fly straight at their target and slide along obstacles. They only
+  notice the robot when the straight line to it doesn't cross an obstacle (`Rect.clipline`), so
+  **hiding behind a machine is a real tactic**. No path-finding is needed.
+- **Robot and drones share one helper, `move_and_collide()`**, which moves x then y, stops at the
+  map edge and at obstacles, and reports which axis was blocked (patrolling drones reverse that axis).
 - **Spawning — `random_free_position()`.** Pick a random point, and throw it away if its rectangle
   (grown by `SPAWN_MARGIN`) touches an obstacle or it is closer than `SPAWN_SAFE_DISTANCE` to the
   robot. Try again, up to 100 times. Used for both batteries and drones.
@@ -212,7 +214,7 @@ The real layout is the `OBSTACLES` list in `game.py` (checked by a script for th
 | `Camera` | `offset` (top-left corner of the view on the map) | `snap(target)` jumps to the target · `update(target, dt)` moves part of the way towards the target, frame-rate independent (the target position is clamped to the world) · `view` (the visible part of the map as a `Rect`) · `to_screen(rect or point)` · `can_see(rect)` |
 | `Obstacle` | `rect`, `kind` | `draw(surface, camera)` calls one of `draw_machine()` (blinking panel lights), `draw_crates()` (one 80 px crate per cell of the stack), `draw_conveyor()` (stripes slide along the belt) or `draw_pillar()` (hazard-striped edge) |
 | `Player` | `pos`, `rect`, `facing` (angle), `lives`, `invincible_timer` | `update(dt, keys, bounds, obstacles)` reads the keys, normalises the direction (so diagonals aren't faster), turns `facing`, and calls `move(step, bounds, obstacles)`, which moves x and then y separately and stops at the edge of any obstacle · `hit()` loses a life unless invincible, returns `True` if it did · `draw(surface, camera)` square body, eyes and antenna placed with `cos`/`sin` of `facing`, blinks while invincible |
-| `Drone` | `pos`, `vel`, `rect`, `speed` | `update(dt, obstacles, player_pos, can_chase)` moves, bounces off walls and obstacles, steers towards the player if chasing and in range · `draw(surface, camera)` |
+| `Drone` | `pos`, `velocity`, `rect`, `state`, `facing`, `last_seen`, `search_timer`, `cooldown` | `update(dt, bounds, obstacles, player)` first decides (notice → chase; lost → search; search over → patrol), then moves · `can_see(target, obstacles)` range + line of sight · `fly_towards()` · `start_patrol()` · `back_off()` after a hit · `touches(rect)` circle-vs-rectangle test · `draw(surface, camera)` |
 | `Battery` | `rect` | `draw(surface, camera)` — yellow cell with a terminal, gentle pulse |
 | `Game` | `screen`, `clock`, `fonts`, `state`, `camera`, `player`, `obstacles`, `drones`, `batteries`, `score`, `best_score`, `level`, `survival_timer` | `run()` the main loop · `reset()` new round · `handle_event(event)` · `update(dt)` · `draw()` · `spawn_drone()`, `spawn_battery()` · `check_collisions()` · `update_level()` · `draw_world()`, `draw_hud()`, `draw_battery_arrow()`, `draw_welcome()`, `draw_pause()`, `draw_game_over()` |
 
@@ -226,7 +228,7 @@ for event in pygame.event.get():               # INPUT
 
 if state == PLAYING:                           # UPDATE (only while playing)
     player.update(dt, keys, obstacles)
-    each drone.update(dt, obstacles, player.pos, level >= CHASE_FROM_LEVEL)
+    each drone.update(dt, bounds, obstacles, player)
     camera.update(player.pos, dt)
     player vs drones     → player.hit(); lives == 0 → GAME_OVER
     player vs batteries  → +10, respawn that battery elsewhere
@@ -248,10 +250,10 @@ pygame.display.flip()
 | 3 | `Camera`, `build_floor()` (grid, painted markings, hazard-striped border walls); the robot is kept inside the map |
 | 4 | `OBSTACLES` layout, `Obstacle` class (drawn on top of the floor, only when in view), robot–obstacle collision with sliding, `MAX_DT` cap |
 | 5 | Game states, `draw_welcome()`, a placeholder `draw_game_over()` and `reset()` (so the state machine can be tested end to end), fonts and the dimming overlay |
-| 6 | `Drone`, `random_free_position()`, drone bouncing, `hit()`, lives |
+| 6 | `Drone` with patrol / chase / search, `move_and_collide()` (shared with the robot), `random_free_position()`, `hit()`, lives and the invincibility blink, a minimal lives display; the temporary Esc key is removed |
 | 7 | `Battery`, score, survival points, `draw_hud()`, `draw_battery_arrow()` |
 | 8 | Real `draw_game_over()` content (final score, best score, level); `reset()` also resets the score and level |
-| 9 | `update_level()`, chase mode |
+| 9 | `update_level()`: faster drones (chase speed capped below the robot's), one more drone per level |
 | 10 | Pause, minimap (with obstacles) |
 
 All drawing uses pygame shapes and the default font, so there are no asset files.
@@ -274,3 +276,4 @@ All drawing uses pygame shapes and the default font, so there are no asset files
 | v3.2 | 2026-10-15 | Step 3 details: the static map is pre-drawn once onto one surface (`build_floor()`) and the camera view is copied each frame; new constants `STRIPE_WIDTH`, `MARKING_WIDTH`, `MARKING`; `Camera` gets `snap()` and `view`. |
 | v3.3 | 2026-10-15 | Step 4 details: final layout of 24 obstacles (11.4 % of the map) kept in `OBSTACLES`; `Obstacle` has one draw method per kind (blinking lights, sliding conveyor stripes); `Player.move()` does the sliding collision; new `MAX_DT` cap on the time step; new colour and obstacle constants. |
 | v3.4 | 2026-10-15 | Step 5 details: states are the strings `STATE_WELCOME` / `STATE_PLAYING` / `STATE_GAME_OVER` checked in `handle_event`, `update` and `draw`; `Game.reset()` and a minimal game over screen arrive here (not in step 8) so the states can be tested; temporary Esc key ends a round until lives exist; the welcome screen draws the dimmed map with the robot on top. |
+| v4 | 2026-10-15 | **Drones notice, chase and search from the start** (student's request), instead of only some drones chasing from level 4: patrol / chase / search behaviours with line of sight, chase slower than the robot, a 2 s cooldown after a hit. Levels now only add speed (chase capped at 95 % of the robot's) and drones. Shared `move_and_collide()` helper. Temporary Esc key removed. |
