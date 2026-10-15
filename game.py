@@ -183,6 +183,7 @@ LEVEL_BANNER_TIME = 1.5          # seconds the "Level N" message shows after a l
 MINIMAP_SCALE = 1 / 16           # the 2400 x 1800 map becomes a 150 x 112 picture
 MINIMAP_MARGIN = 10              # distance from the bottom-right corner of the screen
 MINIMAP_ALPHA = 230              # how solid the minimap is (0-255)
+RADAR_RANGE = 300                # the minimap only shows drones up to this far beyond the screen edges
 HIT_FLASH_TIME = 0.3             # seconds the screen flashes red after a hit
 HIT_FLASH_ALPHA = 110            # how strong the red flash starts (0-255)
 
@@ -1200,8 +1201,8 @@ class Game:
             self.screen.blit(self.red_flash, (0, 0))
 
     def draw_minimap(self):
-        """The whole map, small, in the bottom-right corner: obstacles, batteries, drones,
-        the robot, and a white frame showing the part of the map on screen."""
+        """The whole map, small, in the bottom-right corner: obstacles, batteries, the robot, a
+        white frame showing the part of the map on screen, and the drones near it (radar range)."""
         if not self.show_minimap:
             return
         area = self.minimap.get_rect(bottomright=(SCREEN_WIDTH - MINIMAP_MARGIN, SCREEN_HEIGHT - MINIMAP_MARGIN))
@@ -1213,12 +1214,16 @@ class Game:
         view = self.camera.view
         frame = pygame.Rect(to_minimap(view.topleft), (view.width * MINIMAP_SCALE, view.height * MINIMAP_SCALE))
         pygame.draw.rect(self.screen, WHITE, frame, 1)
+        radar = view.inflate(2 * RADAR_RANGE, 2 * RADAR_RANGE)    # drones further away stay hidden
+        radar_frame = pygame.Rect(to_minimap(radar.topleft), (radar.width * MINIMAP_SCALE, radar.height * MINIMAP_SCALE))
+        pygame.draw.rect(self.screen, TEXT_GREY, radar_frame.clip(area), 1)
         for battery in self.batteries:
             pygame.draw.circle(self.screen, BATTERY_YELLOW, to_minimap(battery.pos), 2)
         if self.shield is not None:
             pygame.draw.circle(self.screen, SHIELD_CYAN, to_minimap(self.shield.pos), 3)
         for drone in self.drones:
-            pygame.draw.circle(self.screen, DRONE_RED, to_minimap(drone.pos), 2)
+            if radar.collidepoint(drone.pos):
+                pygame.draw.circle(self.screen, DRONE_RED, to_minimap(drone.pos), 2)
         pygame.draw.circle(self.screen, PURPLE_LIGHT, to_minimap(self.player.pos), 3)
         pygame.draw.rect(self.screen, TEXT_GREY, area, 1)
 
