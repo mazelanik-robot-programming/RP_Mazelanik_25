@@ -154,6 +154,15 @@ BOSS_RESPAWN_TIME = 45.0         # seconds until a new boss guards the depot
 BOSS_ORANGE = (255, 120, 30)
 BOSS_DARK = (120, 40, 10)
 
+# Crusher presses: a heavy press over a floor pad slams down on a rhythm. Anything under it
+# is crushed: drones are destroyed, the boss loses health, the robot loses a life (unless shielded)
+CRUSHER_SIZE = 120               # the pad (the press is not solid: things move across the pad freely)
+CRUSHER_UP_TIME = 2.6            # seconds raised (safe)...
+CRUSHER_WARN_TIME = 0.8          # ...shaking with a red light (get off!)...
+CRUSHER_DOWN_TIME = 0.5          # ...down (crushes)...
+CRUSHER_LIFT_TIME = 0.5          # ...lifting again (safe)
+CRUSHER_CYCLE = CRUSHER_UP_TIME + CRUSHER_WARN_TIME + CRUSHER_DOWN_TIME + CRUSHER_LIFT_TIME
+
 # Spawning
 SPAWN_SAFE_DISTANCE = 400        # drones/batteries never appear this close to the robot
 SPAWN_MARGIN = 20                # gap kept from obstacles when spawning
@@ -330,6 +339,7 @@ SOUND_EFFECTS = {
     "hit":     [(300, 70, 0.32, "square")],
     "shield":  [(440, 440, 0.07, "sine"), (660, 660, 0.07, "sine"), (880, 1320, 0.16, "sine")],
     "smash":   [(500, 60, 0.35, "noise")],
+    "crush":   [(160, 40, 0.25, "noise")],
     "boss":    [(700, 40, 0.7, "noise"), (262, 262, 0.1, "square"), (392, 392, 0.1, "square"),
                 (523, 1046, 0.3, "square")],
     "level":   [(523, 523, 0.08, "square"), (659, 659, 0.08, "square"), (784, 784, 0.08, "square"),
@@ -501,7 +511,11 @@ OBSTACLES = [
 ]
 
 
-NO_SPAWN_ZONES = [DEPOT_AREA]    # places where random batteries, shields and drones never appear
+# Top-left corners of the crusher pads: one outside each depot door, the others in open lanes.
+CRUSHERS = [(3500, 2100), (3000, 2560), (3360, 480), (220, 480), (2340, 2180), (840, 2020), (2980, 1580), (940, 1180)]
+
+# Places where random batteries, shields and drones never appear
+NO_SPAWN_ZONES = [DEPOT_AREA] + [pygame.Rect(x, y, CRUSHER_SIZE, CRUSHER_SIZE) for x, y in CRUSHERS]
 
 
 # ---------------------------------------------------------------------------
@@ -629,6 +643,59 @@ class Obstacle:
         pygame.draw.rect(surface, PILLAR_GREY, rect.inflate(-16, -16))
 
 
+class Crusher:
+    """A press over a floor pad. Every crusher runs the same cycle (up, warning, down, lift),
+    each one shifted in time so they don't all slam together."""
+
+    def __init__(self, x, y, index):
+        self.rect = pygame.Rect(x, y, CRUSHER_SIZE, CRUSHER_SIZE)
+        self.offset = index * 1.3                      # seconds: spreads the slams out
+        self.was_down = False                          # to notice the moment it slams
+
+    def phase(self, time):
+        """("up" | "warn" | "down" | "lift", how far through that part 0..1) at game time `time`."""
+        t = (time + self.offset) % CRUSHER_CYCLE
+        for name, length in (("up", CRUSHER_UP_TIME), ("warn", CRUSHER_WARN_TIME),
+                             ("down", CRUSHER_DOWN_TIME), ("lift", CRUSHER_LIFT_TIME)):
+            if t < length:
+                return name, t / length
+            t -= length
+        return "up", 0.0
+
+    @property
+    def danger_zone(self):
+        """The part of the pad where things get crushed (a bit smaller than the pad, to be fair)."""
+        return self.rect.inflate(-16, -16)
+
+    def draw_pad(self, surface, camera):
+        """The floor pad: a hazard-striped frame around a dark square, drawn under everything."""
+        pad = camera.to_screen(self.rect)
+        draw_hazard_stripes(surface, pad)
+        pygame.draw.rect(surface, CONVEYOR_DARK, pad.inflate(-20, -20))
+
+    def draw_head(self, surface, camera, time):
+        """The press: raised it looks smaller and higher, with a shadow on the pad; it shakes
+        before it slams; down it covers the whole pad."""
+        name, progress = self.phase(time)
+        lowered = {"up": 0.0, "warn": 0.0, "down": 1.0, "lift": 1 - progress}[name]
+        pad = camera.to_screen(self.rect)
+        shadow = pad.inflate(-60 + 50 * lowered, -60 + 50 * lowered)
+        pygame.draw.ellipse(surface, BLACK, shadow)
+        size = round(CRUSHER_SIZE * (0.75 + 0.25 * lowered))
+        head = pygame.Rect(0, 0, size, size)
+        head.center = (pad.centerx, pad.centery - round(36 * (1 - lowered)))
+        if name == "warn":
+            head.move_ip(random.randint(-3, 3), random.randint(-2, 2))
+        pygame.draw.rect(surface, MACHINE_DARK if lowered == 1 else MACHINE_GREY, head, border_radius=6)
+        pygame.draw.rect(surface, MACHINE_DARK, head, width=4, border_radius=6)
+        pygame.draw.line(surface, MACHINE_DARK, head.topleft, head.bottomright, 4)
+        pygame.draw.line(surface, MACHINE_DARK, head.topright, head.bottomleft, 4)
+        warning = name == "warn" and pygame.time.get_ticks() // 100 % 2 == 0
+        light = LIGHT_RED if warning or name == "down" else (LIGHT_GREEN if name == "up" else LIGHT_OFF)
+        pygame.draw.circle(surface, light, head.center, 9)
+        pygame.draw.circle(surface, MACHINE_DARK, head.center, 9, width=2)
+
+
 def build_minimap(obstacles):
     """The parts of the minimap that never change: floor, walls and obstacles, shrunk by MINIMAP_SCALE."""
     minimap = pygame.Surface((round(WORLD_WIDTH * MINIMAP_SCALE), round(WORLD_HEIGHT * MINIMAP_SCALE)))
@@ -639,6 +706,9 @@ def build_minimap(obstacles):
         pygame.draw.rect(minimap, HAZARD_YELLOW if obstacle.kind == "wall" else MACHINE_GREY, (round(r.x * MINIMAP_SCALE), round(r.y * MINIMAP_SCALE),
                                                  max(1, round(r.width * MINIMAP_SCALE)),
                                                  max(1, round(r.height * MINIMAP_SCALE))))
+    for x, y in CRUSHERS:                              # crushers: red squares
+        pygame.draw.rect(minimap, LIGHT_RED, (round(x * MINIMAP_SCALE), round(y * MINIMAP_SCALE),
+                                              round(CRUSHER_SIZE * MINIMAP_SCALE), round(CRUSHER_SIZE * MINIMAP_SCALE)), 1)
     return minimap
 
 
@@ -1075,6 +1145,8 @@ class Game:
                                   WORLD_WIDTH - 2 * WALL_THICKNESS,
                                   WORLD_HEIGHT - 2 * WALL_THICKNESS)
         self.obstacles = [Obstacle(*data) for data in OBSTACLES]
+        self.crushers = [Crusher(x, y, i) for i, (x, y) in enumerate(CRUSHERS)]
+        self.world_time = 0.0            # seconds of play; the crushers run on it, so pausing stops them
 
         self.best_score = load_best_score()   # kept between rounds and saved to a file
         self.new_best = False            # did the last round beat the previous best?
@@ -1193,6 +1265,9 @@ class Game:
                 self.alert_timer = ALERT_SOUND_GAP
         self.camera.update(self.player.pos, dt)    # after the player, so it follows the new position
         self.check_collisions()
+        if self.state == STATE_PLAYING:
+            self.world_time += dt
+            self.update_crushers()
         if self.state != STATE_PLAYING:              # that hit ended the round: freeze the score
             return
         self.collect_batteries()
@@ -1236,6 +1311,30 @@ class Game:
                 self.popups.append([battery.pos.copy(), POPUP_TIME, f"+{battery.points}", DEPOT_GREEN])
                 self.spawn_particles(battery.pos, DEPOT_GREEN, 18, 200)
                 self.sounds.play("battery")
+
+    def update_crushers(self):
+        """A crusher that is down crushes what's under it: drones (points only if the drone was
+        chasing the robot, so it was lured there), the boss (one health point), and the robot."""
+        for crusher in self.crushers:
+            name, _ = crusher.phase(self.world_time)
+            down = name == "down"
+            if down and not crusher.was_down and self.camera.can_see(crusher.rect):   # the slam
+                self.spawn_particles(crusher.rect.center, MACHINE_GREY, 16, 260)
+                self.shake_timer = max(self.shake_timer, SHAKE_TIME / 2)
+                self.sounds.play("crush")
+            crusher.was_down = down
+            if not down:
+                continue
+            zone = crusher.danger_zone
+            for drone in self.drones[:]:
+                if zone.collidepoint(drone.pos):
+                    self.destroy_drone(drone, crushed=True)
+            if self.boss is not None and zone.collidepoint(self.boss.pos):
+                self.damage_boss(pygame.Vector2(zone.center))
+            if self.player.rect.colliderect(zone) and self.player.hit():
+                self.robot_hurt()
+                if self.state != STATE_PLAYING:
+                    return
 
     def update_boss(self, dt):
         """Move the boss; after it is destroyed, a new one arrives BOSS_RESPAWN_TIME seconds later
@@ -1305,11 +1404,21 @@ class Game:
             velocity = random_direction() * random.uniform(0.3, 1) * speed
             self.particles.append([pygame.Vector2(position), velocity, PARTICLE_TIME * random.uniform(0.6, 1), colour])
 
-    def destroy_drone(self, drone):
-        """The shielded robot caught a drone: an explosion, a new drone a while later, and points
-        that grow with the streak (25, 50, 75...). Each kill also makes the shield last longer."""
+    def destroy_drone(self, drone, crushed=False):
+        """A drone is destroyed: an explosion and a new drone a while later.
+        Caught by the shielded robot: points that grow with the streak (25, 50, 75...), and the
+        shield lasts longer. Crushed by a crusher: 25 points if it was chasing the robot."""
         self.drones.remove(drone)
         self.drone_respawns.append(DRONE_RESPAWN_TIME)
+        self.spawn_particles(drone.pos, DRONE_RED, 22, 300)
+        self.spawn_particles(drone.pos, HAZARD_YELLOW, 10, 200)
+        self.sounds.play("smash")
+        if crushed:
+            if drone.state == DRONE_CHASE:               # lured into the press: well done
+                self.score += DRONE_POINTS
+                self.drones_destroyed += 1
+                self.popups.append([drone.pos.copy(), POPUP_TIME, f"+{DRONE_POINTS}  CRUSHED", HAZARD_YELLOW])
+            return
         self.streak += 1
         points = DRONE_POINTS * self.streak
         self.score += points
@@ -1317,10 +1426,7 @@ class Game:
         self.player.shield_timer = min(SHIELD_MAX_TIME, self.player.shield_timer + SHIELD_KILL_BONUS)
         text = f"+{points}" if self.streak == 1 else f"+{points}  x{self.streak} STREAK"
         self.popups.append([drone.pos.copy(), POPUP_TIME, text, SHIELD_CYAN])
-        self.spawn_particles(drone.pos, DRONE_RED, 22, 300)
-        self.spawn_particles(drone.pos, HAZARD_YELLOW, 10, 200)
         self.shake_timer = SHAKE_TIME
-        self.sounds.play("smash")
 
     def update_level(self):
         """Every POINTS_PER_LEVEL points is a new level: all drones get faster and one more joins.
@@ -1460,6 +1566,9 @@ class Game:
     def draw_world(self):
         """Map layer: copy the part of the floor the camera sees, then draw things on top of it."""
         self.screen.blit(self.floor, (0, 0), self.camera.view)
+        for crusher in self.crushers:
+            if self.camera.can_see(crusher.rect):
+                crusher.draw_pad(self.screen, self.camera)
         for obstacle in self.obstacles:
             if self.camera.can_see(obstacle.rect):      # skip the ones off screen
                 obstacle.draw(self.screen, self.camera)
@@ -1473,6 +1582,9 @@ class Game:
         for drone in self.drones + ([self.boss] if self.boss else []):   # drones fly, so they go on top
             if self.camera.can_see(drone.rect.inflate(40, 100)):  # room for rotors and the "!"
                 drone.draw(self.screen, self.camera, self.text_font)
+        for crusher in self.crushers:                   # the presses hang above everything on the floor
+            if self.camera.can_see(crusher.rect.inflate(0, 80)):
+                crusher.draw_head(self.screen, self.camera, self.world_time)
         for position, _, time_left, colour in self.particles:
             pygame.draw.circle(self.screen, colour, self.camera.to_screen(position), 1 + 3 * time_left / PARTICLE_TIME)
         for position, time_left, text, colour in self.popups:   # "+10" floats up and fades out
@@ -1573,7 +1685,7 @@ class Game:
         if self.best_score > 0:
             self.draw_text(f"Best score {self.best_score}", self.text_font, TEXT_GREY, (middle, 260))
         self.draw_text("Collect batteries and dodge the security drones.", self.text_font, WHITE, (middle, 450))
-        self.draw_text("Grab a shield to smash them!   Big batteries wait in the depot (bottom-right).",
+        self.draw_text("Grab a shield to smash them, or lure them under a crusher. Big batteries wait in the depot.",
                        self.text_font, SHIELD_CYAN, (middle, 488))
         self.draw_text("Arrows or WASD: move    Space: dash    P: pause    M: map    N: sound    F11: fullscreen",
                        self.text_font, TEXT_GREY, (middle, 540))
