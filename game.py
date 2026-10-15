@@ -159,6 +159,19 @@ BELT_SPEED = 150                 # pixels per second the belt carries the robot
 BELT_WIDTH = 100
 CHEVRON_GAP = 40                 # distance between the arrows painted on a belt
 
+# Presses: on some belts, two hydraulic jaws in housings on both sides of the belt slam
+# together across it on a steady rhythm. Whatever is between them gets crushed: drones are
+# destroyed, the boss loses health, the robot loses a life (unless shielded)
+PRESS_LENGTH = 80                # how long the jaws are, along the belt
+HOUSING_DEPTH = 50               # the solid housings stick out this far from each side of the belt
+PRESS_OPEN_TIME = 2.2            # seconds open (safe)...
+PRESS_WARN_TIME = 0.8            # ...blinking amber light, jaws twitching (get out!)...
+PRESS_CLOSE_TIME = 0.1           # ...slamming shut...
+PRESS_SHUT_TIME = 0.4            # ...shut (crushes)...
+PRESS_OPENING_TIME = 0.6         # ...pulling back (safe)
+PRESS_CYCLE = PRESS_OPEN_TIME + PRESS_WARN_TIME + PRESS_CLOSE_TIME + PRESS_SHUT_TIME + PRESS_OPENING_TIME
+LIGHT_AMBER = (255, 170, 30)
+
 # Steam vents: floor grates that puff a cloud of steam now and then. While the robot is
 # inside a cloud, drones (and the boss) can't see it
 VENT_SIZE = 90                   # the grate
@@ -558,6 +571,7 @@ CONVEYORS = [
     (3180, 2020, 360, BELT_WIDTH, "right"),
 ]
 BELT_DIRECTIONS = {"right": (1, 0), "left": (-1, 0), "down": (0, 1), "up": (0, -1)}
+PRESS_BELTS = [0, 2, 4, 6, 7, 8]  # the belts (indexes into CONVEYORS) that have a press across the middle
 
 # Centres of the steam vents
 STEAM_VENTS = [(220, 2640), (3740, 1200), (1420, 300), (1940, 840), (440, 1580), (1540, 1680), (2480, 540), (2540, 1180)]
@@ -633,6 +647,8 @@ class Obstacle:
             self.draw_machine(surface, rect)
         elif self.kind == "crate":
             self.draw_crates(surface, rect)
+        elif self.kind == "housing":
+            self.draw_housing(surface, rect)
         elif self.kind == "wall":
             draw_hazard_stripes(surface, rect)               # same look as the border walls
         else:
@@ -662,6 +678,14 @@ class Obstacle:
                 pygame.draw.rect(surface, CRATE_DARK, crate, width=3)
                 pygame.draw.line(surface, CRATE_DARK, crate.topleft, crate.bottomright, 3)
                 pygame.draw.line(surface, CRATE_DARK, crate.topright, crate.bottomleft, 3)
+
+    def draw_housing(self, surface, rect):
+        """The housing of a press: a dark steel block with bolts in the corners."""
+        pygame.draw.rect(surface, MACHINE_DARK, rect, border_radius=4)
+        pygame.draw.rect(surface, MACHINE_GREY, rect, width=3, border_radius=4)
+        for corner in (rect.topleft, rect.topright, rect.bottomleft, rect.bottomright):
+            bolt = pygame.Vector2(corner) + ((7 if corner[0] == rect.left else -7), (7 if corner[1] == rect.top else -7))
+            pygame.draw.circle(surface, MACHINE_GREY, bolt, 3)
 
     def draw_pillar(self, surface, rect):
         """A concrete pillar with a hazard-striped edge."""
@@ -699,6 +723,84 @@ class Conveyor:
         for side in (-1, 1):                            # rails along both long edges
             offset = across * (half_width + 10) * side
             pygame.draw.line(surface, MACHINE_GREY, start + offset, start + along * length + offset, 4)
+
+
+class Press:
+    """Two jaws that slam together across the middle of a conveyor belt, from the sides.
+
+    The housings (solid, added to the obstacles) sit on both sides of the belt; the jaws slide out
+    of them over the belt. Every press runs the same cycle (open, warning, closing, shut, opening),
+    each shifted in time so they don't all slam together.
+    """
+
+    def __init__(self, belt, index):
+        self.horizontal = belt.direction.x != 0              # the belt runs left-right
+        self.belt = belt.rect
+        middle = belt.rect.center
+        if self.horizontal:                                  # jaws come from above and below
+            self.zone = pygame.Rect(0, 0, PRESS_LENGTH, belt.rect.height)
+            self.zone.center = middle
+            self.housings = [pygame.Rect(self.zone.x, belt.rect.top - HOUSING_DEPTH, PRESS_LENGTH, HOUSING_DEPTH),
+                             pygame.Rect(self.zone.x, belt.rect.bottom, PRESS_LENGTH, HOUSING_DEPTH)]
+        else:                                                # jaws come from the left and right
+            self.zone = pygame.Rect(0, 0, belt.rect.width, PRESS_LENGTH)
+            self.zone.center = middle
+            self.housings = [pygame.Rect(belt.rect.left - HOUSING_DEPTH, self.zone.y, HOUSING_DEPTH, PRESS_LENGTH),
+                             pygame.Rect(belt.rect.right, self.zone.y, HOUSING_DEPTH, PRESS_LENGTH)]
+        self.offset = index * 1.1                            # seconds: spreads the slams out
+        self.was_shut = False
+
+    def phase(self, time):
+        """("open" | "warn" | "closing" | "shut" | "opening", how far through that part 0..1)."""
+        t = (time + self.offset) % PRESS_CYCLE
+        for name, length in (("open", PRESS_OPEN_TIME), ("warn", PRESS_WARN_TIME), ("closing", PRESS_CLOSE_TIME),
+                             ("shut", PRESS_SHUT_TIME), ("opening", PRESS_OPENING_TIME)):
+            if t < length:
+                return name, t / length
+            t -= length
+        return "open", 0.0
+
+    def closed_amount(self, time):
+        """0 = jaws fully back in the housings, 1 = jaws meeting in the middle of the belt."""
+        name, progress = self.phase(time)
+        if name == "warn":
+            return 0.06 * (pygame.time.get_ticks() // 90 % 2)    # a nervous twitch
+        return {"open": 0.0, "closing": progress, "shut": 1.0, "opening": 1 - progress}[name]
+
+    def is_shut(self, time):
+        return self.phase(time)[0] == "shut"
+
+    def light_colour(self, time):
+        name, _ = self.phase(time)
+        if name == "warn":
+            return LIGHT_AMBER if pygame.time.get_ticks() // 120 % 2 == 0 else LIGHT_OFF
+        return LIGHT_GREEN if name == "open" else LIGHT_RED
+
+    def draw(self, surface, camera, time):
+        """The two jaws (steel plates with hazard stripes on the face) on their piston rods,
+        and a status light on each housing."""
+        closed = self.closed_amount(time)
+        zone = camera.to_screen(self.zone)
+        reach = (zone.height if self.horizontal else zone.width) / 2 * closed
+        for side, housing in zip((-1, 1), self.housings):
+            if self.horizontal:
+                edge = zone.top if side < 0 else zone.bottom
+                face = edge - side * reach                       # the jaw's front edge
+                jaw = pygame.Rect(zone.x + 4, min(edge, face) - (16 if side < 0 else 0), zone.width - 8, abs(face - edge) + 16)
+                rods = [((zone.x + 22, edge), (zone.x + 22, face)), ((zone.right - 22, edge), (zone.right - 22, face))]
+            else:
+                edge = zone.left if side < 0 else zone.right
+                face = edge - side * reach
+                jaw = pygame.Rect(min(edge, face) - (16 if side < 0 else 0), zone.y + 4, abs(face - edge) + 16, zone.height - 8)
+                rods = [((edge, zone.y + 22), (face, zone.y + 22)), ((edge, zone.bottom - 22), (face, zone.bottom - 22))]
+            for start, end in rods:
+                pygame.draw.line(surface, ROTOR_GREY, start, end, 6)
+            plate = jaw.clip(zone.inflate(32, 32) if self.horizontal else zone.inflate(32, 32))
+            draw_hazard_stripes(surface, plate)
+            pygame.draw.rect(surface, MACHINE_DARK, plate, width=3)
+            light = camera.to_screen(housing).center
+            pygame.draw.circle(surface, self.light_colour(time), light, 8)
+            pygame.draw.circle(surface, BLACK, light, 8, width=2)
 
 
 class SteamVent:
@@ -1209,6 +1311,8 @@ class Game:
                                   WORLD_HEIGHT - 2 * WALL_THICKNESS)
         self.obstacles = [Obstacle(*data) for data in OBSTACLES]
         self.conveyors = [Conveyor(*data) for data in CONVEYORS]
+        self.presses = [Press(self.conveyors[belt], i) for i, belt in enumerate(PRESS_BELTS)]
+        self.obstacles += [Obstacle(*housing, "housing") for press in self.presses for housing in press.housings]
         self.vents = [SteamVent(x, y, i) for i, (x, y) in enumerate(STEAM_VENTS)]
         self.clouds = []                 # (centre, radius) of each steam cloud right now
         self.world_time = 0.0            # seconds of play; belts, vents and presses run on it, so pausing stops them
@@ -1338,6 +1442,7 @@ class Game:
         self.check_collisions()
         if self.state == STATE_PLAYING:
             self.world_time += dt
+            self.update_presses()
         if self.state != STATE_PLAYING:              # that hit ended the round: freeze the score
             return
         self.collect_batteries()
@@ -1393,6 +1498,28 @@ class Game:
             if steaming and not vent.was_steaming and self.camera.can_see(vent.rect.inflate(200, 200)):
                 self.sounds.play("steam")
             vent.was_steaming = steaming
+
+    def update_presses(self):
+        """A press that is shut crushes what's between its jaws: drones (points only if the drone
+        was chasing the robot, so it was lured in), the boss (one health point), and the robot."""
+        for press in self.presses:
+            shut = press.is_shut(self.world_time)
+            if shut and not press.was_shut and self.camera.can_see(press.zone.inflate(200, 200)):   # the slam
+                self.spawn_particles(press.zone.center, HAZARD_YELLOW, 12, 240)
+                self.shake_timer = max(self.shake_timer, SHAKE_TIME / 2)
+                self.sounds.play("press")
+            press.was_shut = shut
+            if not shut:
+                continue
+            for drone in self.drones[:]:
+                if press.zone.collidepoint(drone.pos):
+                    self.destroy_drone(drone, crushed=True)
+            if self.boss is not None and press.zone.collidepoint(self.boss.pos):
+                self.damage_boss(pygame.Vector2(press.zone.center))
+            if self.player.rect.colliderect(press.zone.inflate(-10, -10)) and self.player.hit():
+                self.robot_hurt()
+                if self.state != STATE_PLAYING:
+                    return
 
     def update_boss(self, dt):
         """Move the boss; after it is destroyed, a new one arrives BOSS_RESPAWN_TIME seconds later
@@ -1640,6 +1767,9 @@ class Game:
             self.shield.draw(self.screen, self.camera)
         if self.state != STATE_GAME_OVER:               # the robot is gone once the round is lost
             self.player.draw(self.screen, self.camera)
+        for press in self.presses:                      # the jaws close over the robot
+            if self.camera.can_see(press.zone.inflate(140, 140)):
+                press.draw(self.screen, self.camera, self.world_time)
         for vent in self.vents:                         # steam covers the robot (drones fly above it)
             if self.camera.can_see(vent.rect.inflate(2 * STEAM_RADIUS + 140, 2 * STEAM_RADIUS + 140)):
                 vent.draw_cloud(self.screen, self.camera, self.world_time)
@@ -1749,7 +1879,7 @@ class Game:
         if self.best_score > 0:
             self.draw_text(f"Best score {self.best_score}", self.text_font, TEXT_GREY, (middle, 260))
         self.draw_text("Collect batteries and dodge the security drones.", self.text_font, WHITE, (middle, 450))
-        self.draw_text("Smash them with a shield, ride the conveyor belts, hide in the steam.",
+        self.draw_text("Smash them with a shield, lure them into the presses, hide in the steam.",
                        self.text_font, SHIELD_CYAN, (middle, 488))
         self.draw_text("Big batteries wait in the depot (bottom-right), guarded by a boss.",
                        self.text_font, DEPOT_GREEN, (middle, 526))
