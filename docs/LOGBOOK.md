@@ -873,3 +873,69 @@ and N to mute`, `feat: save the best score between sessions and show round stats
 
 **Git actions (student):** pull the bundle into the local repository, push `feature/difficulty`,
 and merge it into `Game` with a Pull Request.
+
+---
+
+## Entry 018 — 2026-10-15 — Play-test changes: bigger window and map, depot with a boss, crushers, steam
+
+**Prompt (verbatim, dictated):**
+> It worked, it's great, it's really nice, it's really fun, but uh, a few changes. First of all, I don't want to see every drone on the map because I just end up looking only at the map and just avoiding uh, all of them. So that's very easy to avoid. Then I want to I wanted to uh, make the shield longer if you kill a drone. So make a drone kill drone kill um, reduce the like elongate the shield. So that you can get a serious kill. Series. As well as make the drones disappear for longer, not 4 seconds, make it like 10, 15. Uh, yeah, so make the, make the make it so that the map doesn't show all the drones, just in some kind of proximity, like only a bit more than you can see. Then propose some moving features on the map. I would like them I would like there to be a way to kill drones or lose them in some place. As well as make the map bigger so that there can be like a stash of bigger batteries. That are there. Like so that there is a place where more will spawn. And make the screen bigger as well. The, the, the window is really small. I would like it to be full screen or at least bigger window.
+
+**Design questions the AI asked, and the student's answers:**
+- Moving map features (EMP pads / crusher presses / blast doors / steam vents) → **crusher presses and steam vents**
+- Window size → **1280 × 720 with F11 for fullscreen**
+- Battery stash (fenced depot / open zone / guarded depot) → **"lets make a boss"**
+- Kill streak → **+3 s per kill and growing points (25, 50, 75…)**
+
+**Intent:** Fix what made the game too easy (the minimap showed every drone), reward shield streaks,
+and add depth: a bigger map with a battery stash guarded by a boss, moving hazards that can kill
+drones, places to hide, and a bigger window.
+
+**What the AI did** (one commit per feature; `game.py` runnable after each):
+1. **1280 × 720 window** opened with `pygame.SCALED`, so **F11** toggles fullscreen (scaled, same
+   picture) from any screen; all screen layouts moved to the new size; the robot isn't drawn on
+   the game over screen any more (it overlapped the stats).
+2. **Minimap radar:** drones and the boss only show within 300 px beyond the screen edges (a grey
+   frame on the minimap).
+3. **Shield streaks:** each kill adds 3 s to the shield (up to 12 s left), points 25 × streak,
+   "+50 x2 STREAK" popups and the streak in the HUD; drones respawn after 12 s instead of 4 s.
+4. **4000 × 3000 map** with a new fixed layout of 53 obstacles (made once with a helper script,
+   checked for the 120 px gap rule and full reachability) and a **battery depot**: a walled room
+   in the bottom-right corner with two doors where big green batteries (+30) appear every 8 s, up
+   to 3. More drones (10 at the start, up to 24) and batteries (8) for the bigger map.
+5. **Boss drone** guarding the depot: circles inside it, chases the robot near it (slower than the
+   robot, never far from the depot), 3 health (shield rams or crushers), +200, back after 45 s.
+6. **Crusher presses** (8, one outside each depot door): up 2.6 s, shaking red-light warning
+   0.8 s, down 0.5 s. Down, they destroy drones (+25 only if the drone was chasing the robot, so
+   it was lured), hit the boss, and cost the robot a life unless shielded.
+7. **Steam vents** (8): a cloud for 5 s every 9 s; inside it the robot is hidden from drones and the boss.
+- Tests (headless scripts outside the repo): each feature separately (fullscreen key, radar,
+  streak points and shield cap, map layout rules and reachability, depot spawning and pickup, boss
+  guarding/chasing/returning/3 hits/no double hits/respawn, crusher phases and every crush case,
+  steam hiding and un-hiding), the earlier tests, and a 30 000-frame random-play fuzz (robot and
+  drones never inside obstacles or outside the map). Performance with 24 drones: about 3 ms per
+  frame (median), under 10 ms at worst apart from rare pauses of the shared test machine.
+- Updated `README.md` (new features, controls, requirements table, new screenshot), the
+  `game.py` docstring, `docs/GAME_PLAN.md` (v6) and `docs/WORK_PLAN.md` (v2.9, new step 10c with tests).
+
+**Decisions:**
+- **The boss is how the stash is guarded** (student's answer). It is slower than the robot and
+  stays near the depot, so you can always escape it, and the crushers outside the doors give a
+  second way to beat it besides the shield.
+- **A crushed drone gives points only if it was chasing the robot**, so random patrol accidents
+  don't hand out free points; luring is the skill.
+- **The shield makes you safe from crushers too**, so a streak isn't ended by a press.
+- **The radar range is 300 px beyond the screen**, "a bit more than you can see" as asked.
+- **The map layout was generated once and frozen** in `OBSTACLES`, like the old hand-made list,
+  so it's the same every game and was checked for fairness.
+- **1280 × 720** fits most laptop screens even with Windows display scaling; fullscreen scales
+  the same picture, so requirement 11 (one consistent screen size) still holds.
+- Not tested: real keyboard play, real fullscreen on Windows, and how the sounds feel. The student does that next.
+
+**Files changed:** `game.py`, `README.md`, `docs/screenshot.png`, `docs/GAME_PLAN.md`,
+`docs/WORK_PLAN.md`, `docs/LOGBOOK.md`
+
+**Commits (by the AI, in the cloud session):** the seven `feat:` commits listed in WORK_PLAN step 10c,
+then `docs: update README and plans for the play-test changes`
+
+**Git actions (student):** pull the new bundle into `feature/difficulty`, push, and merge into `Game` with a Pull Request.

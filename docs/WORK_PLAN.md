@@ -1,6 +1,6 @@
 # Work Plan
 
-**Version:** v2.8 (2026-10-15) · **Deadline:** game working before class on **Friday 16 October 2026**
+**Version:** v2.9 (2026-10-15) · **Deadline:** game working before class on **Friday 16 October 2026**
 
 A step-by-step route from an empty `game.py` to the delivered project. Follow the steps in order
 and tick each box when it's done. The game design itself is in [GAME_PLAN.md](GAME_PLAN.md).
@@ -23,6 +23,7 @@ and tick each box when it's done. The game design itself is in [GAME_PLAN.md](GA
 | ✓ | 9 | Levels and increasing difficulty | `feature/difficulty` → PR | Thu 15 |
 | ✓ | 10 | *(optional)* Pause, minimap, polish | `Game` | Thu 15 |
 | ✓ | 10b | *(extra)* Dash, shield, sound, saved best score | `feature/difficulty` | Thu 15 |
+| ✓ | 10c | *(extra)* Bigger window and map, depot and boss, crushers, steam vents | `feature/difficulty` | Thu 15 |
 | ✓ | 11 | `README.md` and `requirements.txt` | `Game` | Thu 15 |
 | ☐ | 12 | Final test, merge into `main`, demo video, submission | `main` | Fri 16 (morning) |
 
@@ -290,6 +291,31 @@ improve"* + *"additionaly try to make the game the best way you can"* — see lo
 
 ---
 
+## Step 10c — Play-test changes *(done by the AI in a cloud session)*
+
+**Goal:** the changes the student asked for after playing: a bigger window, a minimap that doesn't
+show every drone, longer shield streaks, and a bigger map with ways to kill or lose drones and a
+battery stash guarded by a boss. See logbook entry 018.
+
+**Test:**
+- [ ] The window is 1280 × 720; F11 switches to fullscreen and back (in every screen)
+- [ ] The minimap shows drones only inside the grey radar frame around the view
+- [ ] With the shield, each drone kill adds 3 s and shows "+50 x2 STREAK", "+75 x3 STREAK"…; smashed drones return after about 12 s
+- [ ] The map is much bigger; nothing blocks the way to any spot
+- [ ] The depot (bottom-right) fills with big green batteries (+30, up to 3)
+- [ ] The orange boss circles in the depot, chases you nearby but doesn't follow you across the map; 3 shield rams (or crusher slams) destroy it (+200); it's back after 45 s
+- [ ] Crushers shake with a red light, then slam: a chasing drone under one is destroyed (+25), you lose a life if you're under it (not with the shield)
+- [ ] Steam clouds come and go; inside one a chasing drone loses you ("?") and "hidden" shows above the robot
+
+**Commits:** `feat: bigger 1280x720 window with F11 fullscreen`,
+`feat: minimap shows only drones near the robot (radar range)`,
+`feat: shield kill streaks and longer drone respawn`, `feat: bigger 4000x3000 map with a battery depot`,
+`feat: add a boss drone that guards the battery depot`,
+`feat: add crusher presses that crush drones, the boss and the robot`,
+`feat: add steam vents that hide the robot from drones`
+
+---
+
 ## Step 11 — README and requirements
 
 **Goal:** a README that lets another developer install, run and play the game (brief item F).
@@ -338,3 +364,4 @@ screenshot (Win + Shift + S) and save it over `docs/screenshot.png`.
 | v2.6 | 2026-10-15 | Step 10 tests: Esc as a second pause key, pause on focus loss, minimap toggle and frame, hit flash. |
 | v2.7 | 2026-10-15 | Step 11: the AI generates the first screenshot; the student can replace it. |
 | v2.8 | 2026-10-15 | Steps 1–11 ticked. New step 10b (extras: dash, shield, sound, saved best score) with its tests. |
+| v2.9 | 2026-10-15 | New step 10c (play-test changes) with its tests. |
