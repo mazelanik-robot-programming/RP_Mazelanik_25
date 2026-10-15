@@ -78,6 +78,8 @@ DRONE_DARK = (120, 20, 25)
 ROTOR_GREY = (150, 155, 165)
 BATTERY_YELLOW = (255, 220, 0)
 BATTERY_DARK = (125, 95, 0)
+SHIELD_CYAN = (70, 220, 255)
+SHIELD_DARK = (20, 90, 125)
 WHITE = (255, 255, 255)
 TEXT_GREY = (190, 195, 210)
 BLACK = (0, 0, 0)
@@ -120,6 +122,7 @@ ROTOR_SPIN_SPEED = 25            # radians per second (only for drawing)
 DRONE_PATROL = "patrol"          # flying straight, bouncing off walls and obstacles
 DRONE_CHASE = "chase"            # flying straight at the robot
 DRONE_SEARCH = "search"          # lost the robot: checking where it was last seen
+DRONE_FLEE = "flee"              # the robot has a shield: fly away from it
 
 # Spawning
 SPAWN_SAFE_DISTANCE = 400        # drones/batteries never appear this close to the robot
@@ -135,6 +138,22 @@ SURVIVAL_POINTS_PER_SECOND = 1
 POPUP_TIME = 0.8                 # seconds the "+10" stays visible after a pickup
 POPUP_RISE = 40                  # pixels it floats up in that time
 
+# Shield power-up: for a few seconds drones can't hurt the robot, flee from it, and are
+# destroyed if it catches them (dashing helps)
+SHIELD_SIZE = 32                 # pickup box
+SHIELD_TIME = 6.0                # seconds the shield lasts
+SHIELD_WARNING_TIME = 1.5        # the bubble blinks when this little time is left
+SHIELD_SPAWN_DELAY = 12.0        # seconds without a shield (on the map or on the robot) before a new one appears
+SHIELD_RADIUS = 30               # size of the bubble drawn around the robot
+DRONE_POINTS = 25                # for destroying a drone
+DRONE_RESPAWN_TIME = 4.0         # seconds until a destroyed drone is replaced, far from the robot
+
+# Effects
+PARTICLE_TIME = 0.6              # seconds a spark lives
+PARTICLE_DRAG = 4.0              # how quickly sparks slow down
+SHAKE_TIME = 0.3                 # seconds the camera shakes after a hit or an explosion
+SHAKE_STRENGTH = 7               # pixels
+
 # HUD (the bar at the top of the screen)
 HUD_HEIGHT = 44
 HUD_ALPHA = 150                  # how dark the bar is (0-255)
@@ -142,6 +161,7 @@ ARROW_MARGIN = 34                # distance of the battery arrow from the screen
 ARROW_SIZE = 14
 DASH_METER_X = 170               # where the dash meter starts (after the score)
 DASH_METER_WIDTH = 60
+SHIELD_HUD_X = 480               # where "Shield N" shows while the shield is on
 
 # Levels
 POINTS_PER_LEVEL = 50
@@ -491,10 +511,12 @@ class Player:
         self.dash_timer = 0.0            # > 0 while dashing
         self.dash_cooldown = 0.0         # > 0 until the next dash is ready
         self.trail = []                  # afterimages left by a dash: [world position, seconds left]
+        self.shield_timer = 0.0          # > 0 while the shield is on
 
     def update(self, dt, keys, bounds, obstacles):
         """Move with the arrow keys / WASD, stay inside bounds and out of obstacles, face the movement."""
         self.invincible_timer = max(0.0, self.invincible_timer - dt)
+        self.shield_timer = max(0.0, self.shield_timer - dt)
         self.dash_cooldown = max(0.0, self.dash_cooldown - dt)
         for afterimage in self.trail:
             afterimage[1] -= dt
@@ -551,8 +573,8 @@ class Player:
         return True
 
     def hit(self):
-        """A drone touched the robot. Lose a life unless invincible; True if a life was lost."""
-        if self.invincible_timer > 0:
+        """A drone touched the robot. Lose a life unless invincible or shielded; True if a life was lost."""
+        if self.invincible_timer > 0 or self.shield_timer > 0:
             return False
         self.lives -= 1
         self.invincible_timer = INVINCIBLE_TIME
@@ -593,6 +615,15 @@ class Player:
             eye = centre + forward * 4 + side * (9 * eye_side)
             pygame.draw.circle(surface, WHITE, eye, 6)
             pygame.draw.circle(surface, BLACK, eye + forward * 2.5, 3)
+
+        # Shield bubble; it blinks when it's about to run out.
+        if self.shield_timer > SHIELD_WARNING_TIME or (
+                self.shield_timer > 0 and pygame.time.get_ticks() // 120 % 2 == 0):
+            bubble = pygame.Surface((2 * SHIELD_RADIUS + 4, 2 * SHIELD_RADIUS + 4), pygame.SRCALPHA)
+            middle = bubble.get_rect().center
+            pygame.draw.circle(bubble, SHIELD_CYAN + (50,), middle, SHIELD_RADIUS)
+            pygame.draw.circle(bubble, SHIELD_CYAN + (230,), middle, SHIELD_RADIUS, width=3)
+            surface.blit(bubble, bubble.get_rect(center=centre))
 
 
 # ---------------------------------------------------------------------------
@@ -642,17 +673,24 @@ class Drone:
         return not any(obstacle.rect.clipline(self.pos, target) for obstacle in obstacles)
 
     def update(self, dt, bounds, obstacles, player):
-        """Decide what to do (notice, chase, search, patrol), then move."""
+        """Decide what to do (notice, chase, flee, search, patrol), then move."""
         self.cooldown = max(0.0, self.cooldown - dt)
 
         if self.can_see(player.pos, obstacles):
-            self.state = DRONE_CHASE
-            self.last_seen = player.pos.copy()
+            if player.shield_timer > 0:          # a shielded robot is dangerous: run away
+                self.state = DRONE_FLEE
+            else:
+                self.state = DRONE_CHASE
+                self.last_seen = player.pos.copy()
         elif self.state == DRONE_CHASE:          # just lost sight of it
             self.state = DRONE_SEARCH
             self.search_timer = SEARCH_TIME
+        elif self.state == DRONE_FLEE:           # got away: patrol on, away from the robot
+            self.start_patrol(self.pos - player.pos)
 
-        if self.state == DRONE_CHASE:
+        if self.state == DRONE_FLEE:
+            self.fly_towards(self.pos + (self.pos - player.pos), self.patrol_speed, dt, bounds, obstacles)
+        elif self.state == DRONE_CHASE:
             self.fly_towards(player.pos, self.chase_speed, dt, bounds, obstacles)
         elif self.state == DRONE_SEARCH:
             if self.pos.distance_to(self.last_seen) > 2:
@@ -709,7 +747,7 @@ class Drone:
         eye = centre + pygame.Vector2(math.cos(self.facing), math.sin(self.facing)) * 5
         pygame.draw.circle(surface, HAZARD_YELLOW if chasing else WHITE, eye, 4)
 
-        if self.state != DRONE_PATROL:
+        if self.state in (DRONE_CHASE, DRONE_SEARCH):
             icon = font.render("!" if chasing else "?", True, HAZARD_YELLOW if chasing else WHITE)
             surface.blit(icon, icon.get_rect(center=(centre.x, centre.y - 30)))
 
@@ -741,6 +779,28 @@ class Battery:
         pygame.draw.rect(surface, BATTERY_DARK, body, width=2, border_radius=4)
         bolt = [(2, -9), (-5, 1), (0, 1), (-2, 9), (5, -1), (0, -1)]
         pygame.draw.polygon(surface, BATTERY_DARK, [(body.centerx + x, body.centery + y) for x, y in bolt])
+
+
+class ShieldPickup:
+    """A cyan shield power-up. Only one is on the map at a time. pos is its centre."""
+
+    def __init__(self, x, y):
+        self.pos = pygame.Vector2(x, y)
+        self.rect = pygame.Rect(0, 0, SHIELD_SIZE, SHIELD_SIZE)
+        self.rect.center = (round(x), round(y))
+
+    def draw(self, surface, camera):
+        """A shield badge that bobs up and down inside a pulsing ring."""
+        centre = pygame.Vector2(camera.to_screen(self.rect).center)
+        time = pygame.time.get_ticks() / 1000
+        pulse = (math.sin(time * BATTERY_PULSE_SPEED) + 1) / 2
+        pygame.draw.circle(surface, SHIELD_CYAN, centre, 20 + 6 * pulse, width=2)
+        centre.y += 3 * math.sin(time * 3)
+        badge = [(-11, -11), (11, -11), (11, 1), (0, 13), (-11, 1)]
+        points = [centre + point for point in badge]
+        pygame.draw.polygon(surface, SHIELD_CYAN, points)
+        pygame.draw.polygon(surface, SHIELD_DARK, points, width=2)
+        pygame.draw.line(surface, SHIELD_DARK, centre + (0, -8), centre + (0, 8), 2)
 
 
 # ---------------------------------------------------------------------------
@@ -795,7 +855,12 @@ class Game:
         self.level_banner_timer = 0.0    # > 0 while "Level N" is shown after a level up
         self.hit_flash_timer = 0.0       # > 0 while the screen flashes red after a hit
         self.survival_timer = 0.0        # seconds survived since the last survival point
-        self.popups = []                 # floating "+10" texts: [world position, seconds left]
+        self.popups = []                 # floating "+10" texts: [world position, seconds left, text, colour]
+        self.particles = []              # sparks: [world position, velocity, seconds left, colour]
+        self.shake_timer = 0.0           # > 0 while the camera shakes
+        self.shield = None               # the shield pickup on the map, if there is one
+        self.shield_spawn_timer = SHIELD_SPAWN_DELAY
+        self.drone_respawns = []         # seconds until each destroyed drone is replaced
         self.player = Player(WORLD_WIDTH / 2, WORLD_HEIGHT / 2)
         self.camera = Camera()
         self.camera.snap(self.player.pos)
@@ -870,6 +935,8 @@ class Game:
         if self.state != STATE_PLAYING:              # that hit ended the round: freeze the score
             return
         self.collect_batteries()
+        self.update_shield(dt)
+        self.update_effects(dt)
 
         # Survival bonus: one point for every full second survived.
         self.survival_timer += dt
@@ -884,6 +951,50 @@ class Game:
             popup[1] -= dt
         self.popups = [popup for popup in self.popups if popup[1] > 0]
 
+    def update_shield(self, dt):
+        """Place a new shield pickup after a while without one, and let the robot pick it up."""
+        if self.shield is None and self.player.shield_timer <= 0:
+            self.shield_spawn_timer -= dt
+            if self.shield_spawn_timer <= 0:
+                spot = random_free_position(SHIELD_SIZE, self.obstacles, self.bounds,
+                                            self.player.pos, SPAWN_SAFE_DISTANCE)
+                self.shield = ShieldPickup(spot.x, spot.y)
+        elif self.shield is not None and self.player.rect.colliderect(self.shield.rect):
+            self.player.shield_timer = SHIELD_TIME
+            self.spawn_particles(self.shield.pos, SHIELD_CYAN, 18)
+            self.shield = None
+            self.shield_spawn_timer = SHIELD_SPAWN_DELAY
+
+    def update_effects(self, dt):
+        """Move and age the sparks, count down the camera shake, and replace destroyed drones."""
+        for particle in self.particles:
+            particle[0] += particle[1] * dt
+            particle[1] *= max(0.0, 1 - PARTICLE_DRAG * dt)
+            particle[2] -= dt
+        self.particles = [particle for particle in self.particles if particle[2] > 0]
+        self.shake_timer = max(0.0, self.shake_timer - dt)
+
+        self.drone_respawns = [time_left - dt for time_left in self.drone_respawns]
+        while self.drone_respawns and min(self.drone_respawns) <= 0:
+            self.drone_respawns.remove(min(self.drone_respawns))
+            self.drones.append(self.spawn_drone())
+
+    def spawn_particles(self, position, colour, count, speed=220):
+        """A burst of sparks flying out from position in random directions."""
+        for _ in range(count):
+            velocity = random_direction() * random.uniform(0.3, 1) * speed
+            self.particles.append([pygame.Vector2(position), velocity, PARTICLE_TIME * random.uniform(0.6, 1), colour])
+
+    def destroy_drone(self, drone):
+        """The shielded robot caught a drone: +25, an explosion, and a new drone a bit later."""
+        self.drones.remove(drone)
+        self.drone_respawns.append(DRONE_RESPAWN_TIME)
+        self.score += DRONE_POINTS
+        self.popups.append([drone.pos.copy(), POPUP_TIME, f"+{DRONE_POINTS}", SHIELD_CYAN])
+        self.spawn_particles(drone.pos, DRONE_RED, 22, 300)
+        self.spawn_particles(drone.pos, HAZARD_YELLOW, 10, 200)
+        self.shake_timer = SHAKE_TIME
+
     def update_level(self):
         """Every POINTS_PER_LEVEL points is a new level: all drones get faster and one more joins.
 
@@ -894,7 +1005,7 @@ class Game:
             self.level += 1
             for drone in self.drones:
                 drone.set_level(self.level)
-            if len(self.drones) < DRONE_MAX_COUNT:
+            if len(self.drones) + len(self.drone_respawns) < DRONE_MAX_COUNT:
                 self.drones.append(self.spawn_drone())
             self.level_banner_timer = LEVEL_BANNER_TIME
 
@@ -904,15 +1015,23 @@ class Game:
             if self.player.rect.colliderect(battery.rect):
                 self.batteries.remove(battery)
                 self.score += BATTERY_POINTS
-                self.popups.append([battery.pos.copy(), POPUP_TIME])
+                self.popups.append([battery.pos.copy(), POPUP_TIME, f"+{BATTERY_POINTS}", BATTERY_YELLOW])
+                self.spawn_particles(battery.pos, BATTERY_YELLOW, 12, 160)
                 self.batteries.append(self.spawn_battery())
 
     def check_collisions(self):
-        """A drone touching the robot costs a life (unless invincible); no lives left ends the game."""
-        for drone in self.drones:
-            if drone.touches(self.player.rect) and self.player.hit():
+        """A drone touching the robot costs a life (unless invincible); no lives left ends the game.
+        With the shield on, a drone that touches the robot is destroyed instead."""
+        for drone in self.drones[:]:                   # a copy: destroy_drone() changes the list
+            if not drone.touches(self.player.rect):
+                continue
+            if self.player.shield_timer > 0:
+                self.destroy_drone(drone)
+            elif self.player.hit():
                 drone.back_off(self.player.pos)
                 self.hit_flash_timer = HIT_FLASH_TIME
+                self.shake_timer = SHAKE_TIME
+                self.spawn_particles(self.player.pos, PURPLE_LIGHT, 14)
                 if self.player.lives == 0:
                     self.end_round()
                 return                                  # at most one hit per frame
@@ -925,7 +1044,12 @@ class Game:
 
     def draw(self):
         """Draw the whole frame, then show it on the screen."""
+        shake = pygame.Vector2(0, 0)
+        if self.shake_timer > 0 and self.state == STATE_PLAYING:   # shake the map, not the HUD
+            shake = random_direction() * SHAKE_STRENGTH * self.shake_timer / SHAKE_TIME
+        self.camera.offset += shake
         self.draw_world()
+        self.camera.offset -= shake
         if self.state == STATE_WELCOME:
             self.draw_welcome()
         elif self.state in (STATE_PLAYING, STATE_PAUSED):
@@ -962,6 +1086,8 @@ class Game:
         pygame.draw.rect(self.screen, WHITE, frame, 1)
         for battery in self.batteries:
             pygame.draw.circle(self.screen, BATTERY_YELLOW, to_minimap(battery.pos), 2)
+        if self.shield is not None:
+            pygame.draw.circle(self.screen, SHIELD_CYAN, to_minimap(self.shield.pos), 3)
         for drone in self.drones:
             pygame.draw.circle(self.screen, DRONE_RED, to_minimap(drone.pos), 2)
         pygame.draw.circle(self.screen, PURPLE_LIGHT, to_minimap(self.player.pos), 3)
@@ -983,12 +1109,16 @@ class Game:
         for battery in self.batteries:
             if self.camera.can_see(battery.rect.inflate(30, 30)):  # room for the pulsing ring
                 battery.draw(self.screen, self.camera)
+        if self.shield is not None and self.camera.can_see(self.shield.rect.inflate(30, 30)):
+            self.shield.draw(self.screen, self.camera)
         self.player.draw(self.screen, self.camera)
         for drone in self.drones:                       # drones fly, so they go on top
             if self.camera.can_see(drone.rect.inflate(20, 80)):   # room for rotors and the "!"
                 drone.draw(self.screen, self.camera, self.text_font)
-        for position, time_left in self.popups:         # "+10" floats up and fades out
-            image = self.text_font.render(f"+{BATTERY_POINTS}", True, BATTERY_YELLOW)
+        for position, _, time_left, colour in self.particles:
+            pygame.draw.circle(self.screen, colour, self.camera.to_screen(position), 1 + 3 * time_left / PARTICLE_TIME)
+        for position, time_left, text, colour in self.popups:   # "+10" floats up and fades out
+            image = self.text_font.render(text, True, colour)
             image.set_alpha(round(255 * time_left / POPUP_TIME))
             rise = POPUP_RISE * (1 - time_left / POPUP_TIME)
             self.screen.blit(image, image.get_rect(center=self.camera.to_screen(position) - (0, 30 + rise)))
@@ -1000,6 +1130,9 @@ class Game:
         self.draw_text(f"Score {self.score}", self.text_font, WHITE, (16, middle_y), anchor="midleft")
         self.draw_dash_meter(middle_y)
         self.draw_text(f"Level {self.level}", self.text_font, TEXT_GREY, (SCREEN_WIDTH // 2, middle_y))
+        if self.player.shield_timer > 0:
+            self.draw_text(f"Shield {math.ceil(self.player.shield_timer)}", self.text_font, SHIELD_CYAN,
+                           (SHIELD_HUD_X, middle_y), anchor="midleft")
 
         # One slot per life; lost lives stay as empty outlines.
         first_slot_x = SCREEN_WIDTH - 16 - PLAYER_LIVES * 28 + 8
@@ -1027,11 +1160,17 @@ class Game:
         self.screen.blit(image, image.get_rect(center=(SCREEN_WIDTH // 2, HUD_HEIGHT + 60)))
 
     def draw_battery_arrow(self):
-        """If no battery is on screen, a yellow arrow at the screen edge points to the nearest one."""
-        if any(self.camera.can_see(battery.rect) for battery in self.batteries):
-            return
-        nearest = min(self.batteries, key=lambda battery: battery.pos.distance_to(self.player.pos))
-        direction = nearest.pos - self.player.pos
+        """If no battery is on screen, a yellow arrow at the screen edge points to the nearest one.
+        A cyan arrow does the same for the shield pickup."""
+        if not any(self.camera.can_see(battery.rect) for battery in self.batteries):
+            nearest = min(self.batteries, key=lambda battery: battery.pos.distance_to(self.player.pos))
+            self.draw_edge_arrow(nearest.pos, BATTERY_YELLOW, BATTERY_DARK)
+        if self.shield is not None and not self.camera.can_see(self.shield.rect):
+            self.draw_edge_arrow(self.shield.pos, SHIELD_CYAN, SHIELD_DARK)
+
+    def draw_edge_arrow(self, target, colour, outline):
+        """An arrow at the edge of the play area pointing from the robot towards target."""
+        direction = target - self.player.pos
         if direction.length_squared() == 0:
             return
         direction.normalize_ip()
@@ -1051,8 +1190,8 @@ class Game:
         points = [tip_centre + direction * ARROW_SIZE,
                   tip_centre - direction * ARROW_SIZE * 0.7 + side * ARROW_SIZE * 0.8,
                   tip_centre - direction * ARROW_SIZE * 0.7 - side * ARROW_SIZE * 0.8]
-        pygame.draw.polygon(self.screen, BATTERY_YELLOW, points)
-        pygame.draw.polygon(self.screen, BATTERY_DARK, points, width=2)
+        pygame.draw.polygon(self.screen, colour, points)
+        pygame.draw.polygon(self.screen, outline, points, width=2)
 
     def draw_text(self, text, font, colour, position, anchor="center"):
         """Draw text at a screen position (not shifted by the camera).
@@ -1071,8 +1210,9 @@ class Game:
         self.player.draw(self.screen, self.camera)      # keep the robot bright in the middle
         self.draw_text("ROBO RESCUE", self.title_font, PURPLE_LIGHT, (middle, 110))
         self.draw_text("Battery Run", self.heading_font, BATTERY_YELLOW, (middle, 180))
-        self.draw_text("Collect batteries and dodge the security drones.", self.text_font, WHITE, (middle, 400))
-        self.draw_text("Arrows or WASD: move   Space: dash   P: pause   M: map", self.text_font, TEXT_GREY, (middle, 445))
+        self.draw_text("Collect batteries and dodge the security drones.", self.text_font, WHITE, (middle, 385))
+        self.draw_text("Grab a shield to smash them!", self.text_font, SHIELD_CYAN, (middle, 420))
+        self.draw_text("Arrows or WASD: move   Space: dash   P: pause   M: map", self.text_font, TEXT_GREY, (middle, 465))
         if pygame.time.get_ticks() // PROMPT_BLINK_PERIOD % 2 == 0:
             self.draw_text("Press any key to start", self.heading_font, WHITE, (middle, 530))
 
