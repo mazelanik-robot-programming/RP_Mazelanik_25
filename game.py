@@ -296,6 +296,14 @@ def move_and_collide(pos, rect, step, bounds, obstacles):
     return hit_x, hit_y
 
 
+def line_crosses_circle(start, end, centre, radius):
+    """True if the straight line from start to end passes within radius of centre."""
+    segment = end - start
+    length_squared = segment.length_squared()
+    t = 0.0 if length_squared == 0 else clamp((centre - start).dot(segment) / length_squared, 0, 1)
+    return (start + segment * t).distance_to(centre) < radius
+
+
 def random_free_position(size, obstacles, bounds, away_from, min_distance):
     """A random spot for a size x size object: inside bounds, SPAWN_MARGIN clear of every
     obstacle, and at least min_distance from away_from (usually the robot).
@@ -779,8 +787,8 @@ class SteamVent:
         for i, (angle, distance, puff) in enumerate(self.puffs):
             wobble = math.sin(time * 1.5 + i) * 8
             centre = middle + pygame.Vector2(math.cos(angle + time * 0.3), math.sin(angle + time * 0.3)) * (distance + wobble) * scale
-            pygame.draw.circle(cloud, STEAM_WHITE + (70,), centre, puff * scale)
-        pygame.draw.circle(cloud, STEAM_WHITE + (90,), middle, 70 * scale)
+            pygame.draw.circle(cloud, STEAM_WHITE + (95,), centre, puff * scale)
+        pygame.draw.circle(cloud, STEAM_WHITE + (120,), middle, 70 * scale)
         surface.blit(cloud, cloud.get_rect(center=camera.to_screen(self.pos)))
 
 
@@ -988,11 +996,18 @@ class Drone:
             return False
         return not any(obstacle.rect.clipline(self.pos, target) for obstacle in obstacles)
 
-    def update(self, dt, bounds, obstacles, player):
+    def sees(self, player, obstacles, clouds):
+        """Can this drone see the robot? Not through obstacles, and not through steam clouds
+        (clouds is a list of (centre, radius) of the clouds there are right now)."""
+        if not self.can_see(player.pos, obstacles):
+            return False
+        return not any(line_crosses_circle(self.pos, player.pos, centre, radius) for centre, radius in clouds)
+
+    def update(self, dt, bounds, obstacles, player, clouds=()):
         """Decide what to do (notice, chase, flee, search, patrol), then move."""
         self.cooldown = max(0.0, self.cooldown - dt)
 
-        if not player.hidden and self.can_see(player.pos, obstacles):
+        if self.sees(player, obstacles, clouds):
             if player.shield_timer > 0:          # a shielded robot is dangerous: run away
                 self.state = DRONE_FLEE
             else:
@@ -1097,14 +1112,14 @@ class Boss(Drone):
             return False
         return not any(obstacle.rect.clipline(self.pos, target) for obstacle in obstacles)
 
-    def update(self, dt, bounds, obstacles, player):
+    def update(self, dt, bounds, obstacles, player, clouds=()):
         """Dazed: drift with the knockback. Otherwise chase the robot if it is near, or guard the depot."""
         if self.stun > 0:
             self.stun -= dt
             move_and_collide(self.pos, self.rect, self.knock * dt, bounds, obstacles)
             self.knock *= max(0.0, 1 - 4 * dt)
             return
-        if not player.hidden and self.can_see(player.pos, obstacles):
+        if self.sees(player, obstacles, clouds):
             self.state = DRONE_CHASE
             self.fly_towards(player.pos, BOSS_CHASE_SPEED, dt, bounds, obstacles)
         else:
@@ -1238,6 +1253,7 @@ class Game:
         self.obstacles = [Obstacle(*data) for data in OBSTACLES]
         self.crushers = [Crusher(x, y, i) for i, (x, y) in enumerate(CRUSHERS)]
         self.vents = [SteamVent(x, y, i) for i, (x, y) in enumerate(STEAM_VENTS)]
+        self.clouds = []                 # (centre, radius) of each steam cloud right now
         self.world_time = 0.0            # seconds of play; the crushers run on it, so pausing stops them
 
         self.best_score = load_best_score()   # kept between rounds and saved to a file
@@ -1352,7 +1368,7 @@ class Game:
         self.alert_timer = max(0.0, self.alert_timer - dt)
         for drone in self.drones:
             was_chasing = drone.state == DRONE_CHASE
-            drone.update(dt, self.bounds, self.obstacles, self.player)
+            drone.update(dt, self.bounds, self.obstacles, self.player, self.clouds)
             if drone.state == DRONE_CHASE and not was_chasing and self.alert_timer <= 0:
                 self.sounds.play("alert")                   # a drone just spotted the robot
                 self.alert_timer = ALERT_SOUND_GAP
@@ -1406,7 +1422,10 @@ class Game:
                 self.sounds.play("big battery")
 
     def update_vents(self):
-        """Is the robot hidden in a steam cloud? (Checked before the drones decide what to do.)"""
+        """Which steam clouds are there right now (drones can't see through them), and is the robot
+        inside one? (Checked before the drones decide what to do.)"""
+        self.clouds = [(vent.pos, radius) for vent in self.vents
+                       if (radius := vent.cloud_radius(self.world_time)) > 0]
         self.player.hidden = any(vent.hides(self.player.pos, self.world_time) for vent in self.vents)
         for vent in self.vents:
             steaming = vent.cloud_radius(self.world_time) > 0
@@ -1446,7 +1465,7 @@ class Game:
             if self.boss_respawn_timer <= 0 and self.player.pos.distance_to(DEPOT_INSIDE.center) > 2 * BOSS_GUARD_RADIUS:
                 self.boss = Boss()
             return
-        self.boss.update(dt, self.bounds, self.obstacles, self.player)
+        self.boss.update(dt, self.bounds, self.obstacles, self.player, self.clouds)
 
     def damage_boss(self, away_from):
         """One hit on the boss (from a shield ram or a crusher); destroying it gives BOSS_POINTS."""
