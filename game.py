@@ -53,7 +53,7 @@ OVERLAY_ALPHA = 170              # how strongly the map is dimmed behind the wel
 PROMPT_BLINK_PERIOD = 500        # milliseconds the "press any key" prompt stays on or off
 
 # World (the map is bigger than the screen)
-WORLD_WIDTH, WORLD_HEIGHT = 2400, 1800
+WORLD_WIDTH, WORLD_HEIGHT = 4000, 3000   # about 3 x 4 screens
 WALL_THICKNESS = 40
 TILE_SIZE = 80
 STRIPE_WIDTH = 20                # width of one hazard stripe on the border walls
@@ -114,7 +114,7 @@ CONVEYOR_STRIPE_GAP = 26
 DRONE_RADIUS = 16                # touching distance (and half the size of its collision box)
 DRONE_SPEED = 150                # pixels per second while patrolling or searching
 DRONE_CHASE_SPEED = 185          # while chasing; slower than the robot, so you can always escape
-DRONE_START_COUNT = 6
+DRONE_START_COUNT = 10
 CHASE_RANGE = 350                # a drone notices the robot this close, if no obstacle blocks its view
 LOSE_RANGE = 500                 # a chasing drone loses the robot beyond this distance
 SEARCH_TIME = 3.0                # seconds a drone searches where it last saw the robot
@@ -128,12 +128,23 @@ DRONE_CHASE = "chase"            # flying straight at the robot
 DRONE_SEARCH = "search"          # lost the robot: checking where it was last seen
 DRONE_FLEE = "flee"              # the robot has a shield: fly away from it
 
+# The battery depot: a walled room in the bottom-right corner (its walls are in OBSTACLES)
+# where big batteries keep appearing
+DEPOT_AREA = pygame.Rect(3160, 2260, 800, 700)     # the depot including its walls
+DEPOT_INSIDE = pygame.Rect(3200, 2300, 760, 660)   # the floor inside it
+BIG_BATTERY_POINTS = 30
+BIG_BATTERY_SIZE = 44
+BIG_BATTERY_MAX = 3              # at most this many big batteries in the depot at once
+BIG_BATTERY_INTERVAL = 8.0       # seconds between new big batteries
+BIG_BATTERY_SPACING = 120        # gap between big batteries
+DEPOT_GREEN = (60, 230, 120)     # colour of the big batteries and the depot floor sign
+
 # Spawning
 SPAWN_SAFE_DISTANCE = 400        # drones/batteries never appear this close to the robot
 SPAWN_MARGIN = 20                # gap kept from obstacles when spawning
 
 # Batteries and score
-BATTERY_COUNT = 5                # batteries on the map at the same time
+BATTERY_COUNT = 8                # batteries on the map at the same time (outside the depot)
 BATTERY_SIZE = 32                # pickup box; the battery is drawn a bit smaller
 BATTERY_SPACING = 300            # a new battery appears at least this far from the others
 BATTERY_PULSE_SPEED = 4          # radians per second of the glowing ring (only for drawing)
@@ -178,11 +189,11 @@ SHIELD_HUD_X = SCREEN_WIDTH // 2 + 110              # where "Shield N" shows whi
 POINTS_PER_LEVEL = 50
 LEVEL_SPEED_FACTOR = 1.10        # drones get 10% faster each level...
 DRONE_MAX_SPEED = 0.95 * PLAYER_SPEED   # ...but never faster than this, so you can still escape
-DRONE_MAX_COUNT = 15             # one drone joins per level, up to this many
+DRONE_MAX_COUNT = 24             # one drone joins per level, up to this many
 LEVEL_BANNER_TIME = 1.5          # seconds the "Level N" message shows after a level up
 
 # Minimap and hit flash
-MINIMAP_SCALE = 1 / 16           # the 2400 x 1800 map becomes a 150 x 112 picture
+MINIMAP_SCALE = 1 / 20           # the 4000 x 3000 map becomes a 200 x 150 picture
 MINIMAP_MARGIN = 10              # distance from the bottom-right corner of the screen
 MINIMAP_ALPHA = 230              # how solid the minimap is (0-255)
 RADAR_RANGE = 300                # the minimap only shows drones up to this far beyond the screen edges
@@ -254,6 +265,7 @@ def random_free_position(size, obstacles, bounds, away_from, min_distance):
     """A random spot for a size x size object: inside bounds, SPAWN_MARGIN clear of every
     obstacle, and at least min_distance from away_from (usually the robot).
 
+    Nothing appears in NO_SPAWN_ZONES (the depot has its own batteries).
     If no spot that far away turns up in 200 tries, the farthest free spot found is used.
     """
     best, best_distance = None, -1
@@ -261,7 +273,7 @@ def random_free_position(size, obstacles, bounds, away_from, min_distance):
         area = pygame.Rect(0, 0, size + 2 * SPAWN_MARGIN, size + 2 * SPAWN_MARGIN)
         area.center = (random.randint(bounds.left + area.width // 2, bounds.right - area.width // 2),
                        random.randint(bounds.top + area.height // 2, bounds.bottom - area.height // 2))
-        if any(area.colliderect(obstacle.rect) for obstacle in obstacles):
+        if area.collidelist(NO_SPAWN_ZONES) != -1 or any(area.colliderect(obstacle.rect) for obstacle in obstacles):
             continue
         spot = pygame.Vector2(area.center)
         distance = spot.distance_to(away_from)
@@ -413,6 +425,12 @@ def build_floor():
     for x in (WORLD_WIDTH // 3, 2 * WORLD_WIDTH // 3):
         draw_dashed_line(floor, MARKING, (x, WALL_THICKNESS), (x, WORLD_HEIGHT - WALL_THICKNESS))
 
+    # The depot floor: hazard-green stripes painted along its inside and its name in the middle
+    pygame.draw.rect(floor, DEPOT_GREEN, DEPOT_INSIDE.inflate(-30, -30), MARKING_WIDTH, border_radius=12)
+    sign = pygame.font.Font(None, 90).render("BATTERY DEPOT", True, DEPOT_GREEN)
+    sign.set_alpha(90)
+    floor.blit(sign, sign.get_rect(center=DEPOT_INSIDE.center))
+
     # Border walls
     for wall in (
         pygame.Rect(0, 0, WORLD_WIDTH, WALL_THICKNESS),                              # top
@@ -425,30 +443,48 @@ def build_floor():
     return floor
 
 
-# The obstacles, placed by hand: (x, y, width, height, kind) in map coordinates.
-# The layout keeps at least 120 px between any two obstacles and between an obstacle and a
-# wall (the robot is 40 px wide), and nothing within 300 px of the map centre, where the
-# robot starts. A fixed layout is always fair: no spot is ever sealed off.
+# The obstacles: (x, y, width, height, kind) in map coordinates. The layout was made once with a
+# helper script and is fixed: at least 120 px between any two obstacles and between an obstacle
+# and the border walls (the robot is 40 px wide), nothing near the map centre where the robot
+# starts, and every part of the floor reachable. A fixed layout is always fair.
 OBSTACLES = [
     # top-left
-    (240, 220, 240, 160, "machine"), (420, 520, 360, 60, "conveyor"), (620, 240, 60, 60, "pillar"),
+    (300, 200, 160, 200, "machine"), (880, 320, 60, 60, "pillar"), (1220, 400, 240, 200, "machine"),
+    (180, 660, 60, 360, "conveyor"), (940, 660, 60, 60, "pillar"), (480, 800, 160, 240, "machine"),
+    (1000, 960, 160, 80, "crate"),
     # top-middle
-    (1000, 200, 80, 160, "crate"), (1240, 200, 200, 200, "machine"), (1100, 500, 60, 60, "pillar"),
+    (2080, 180, 60, 60, "pillar"), (2600, 200, 60, 360, "conveyor"), (1660, 460, 240, 240, "machine"),
+    (2200, 480, 160, 80, "crate"), (2440, 840, 240, 160, "machine"), (1440, 880, 360, 60, "conveyor"),
+    (2100, 900, 80, 80, "crate"),
     # top-right
-    (1620, 180, 160, 160, "machine"), (1900, 340, 80, 240, "crate"), (2100, 200, 60, 360, "conveyor"),
+    (2920, 180, 160, 240, "machine"), (3580, 200, 60, 360, "conveyor"), (3340, 340, 80, 80, "crate"),
+    (2860, 720, 240, 160, "machine"), (3620, 720, 200, 160, "machine"),
     # middle-left
-    (220, 720, 200, 240, "machine"), (560, 900, 160, 80, "crate"), (560, 700, 60, 60, "pillar"),
-    # middle (around the start area)
-    (840, 700, 60, 60, "pillar"), (1500, 1100, 60, 60, "pillar"),
+    (660, 1200, 160, 80, "crate"), (260, 1220, 200, 200, "machine"), (1260, 1240, 200, 240, "machine"),
+    (720, 1440, 60, 60, "pillar"), (1020, 1440, 80, 160, "crate"), (540, 1740, 160, 80, "crate"),
+    (1020, 1840, 80, 160, "crate"),
+    # middle
+    (1820, 1100, 60, 60, "pillar"), (2460, 1360, 160, 200, "machine"), (1380, 1760, 60, 60, "pillar"),
+    (2400, 1840, 200, 160, "machine"), (1720, 1940, 60, 360, "conveyor"),
     # middle-right
-    (1900, 760, 240, 200, "machine"), (1700, 1060, 80, 240, "crate"), (2160, 1100, 80, 160, "crate"),
+    (3100, 1060, 80, 160, "crate"), (3340, 1100, 160, 80, "crate"), (3660, 1300, 60, 60, "pillar"),
+    (2800, 1380, 360, 60, "conveyor"), (3740, 1620, 60, 360, "conveyor"), (3180, 1640, 240, 240, "machine"),
+    (2780, 1660, 60, 60, "pillar"),
     # bottom-left
-    (240, 1400, 360, 60, "conveyor"), (240, 1190, 80, 80, "crate"), (760, 1260, 200, 200, "machine"),
+    (460, 2040, 80, 240, "crate"), (700, 2160, 80, 160, "crate"), (200, 2180, 60, 60, "pillar"),
+    (1180, 2560, 80, 160, "crate"), (440, 2620, 240, 80, "crate"), (960, 2760, 60, 60, "pillar"),
     # bottom-middle
-    (1100, 1500, 360, 60, "conveyor"), (1240, 1220, 80, 160, "crate"),
+    (1400, 2060, 160, 200, "machine"), (1980, 2280, 240, 80, "crate"), (2660, 2300, 60, 60, "pillar"),
+    (1480, 2640, 60, 60, "pillar"), (1860, 2720, 360, 60, "conveyor"), (2380, 2720, 60, 60, "pillar"),
     # bottom-right
-    (1880, 1380, 240, 200, "machine"), (1620, 1480, 60, 60, "pillar"),
+    (2760, 2040, 60, 60, "pillar"), (3180, 2040, 360, 60, "conveyor"), (2720, 2540, 240, 200, "machine"),
+    # the battery depot in the bottom-right corner: walls with a door on the top and on the left
+    (3160, 2260, 320, 40, "wall"), (3640, 2260, 320, 40, "wall"), (3160, 2300, 40, 240, "wall"),
+    (3160, 2700, 40, 260, "wall"),
 ]
+
+
+NO_SPAWN_ZONES = [DEPOT_AREA]    # places where random batteries, shields and drones never appear
 
 
 # ---------------------------------------------------------------------------
@@ -504,7 +540,7 @@ class Camera:
 # ---------------------------------------------------------------------------
 
 class Obstacle:
-    """A solid factory object (machine, crate stack, conveyor or pillar) that blocks the robot."""
+    """A solid factory object (machine, crate stack, conveyor, pillar or depot wall) that blocks the robot."""
 
     def __init__(self, x, y, width, height, kind):
         self.rect = pygame.Rect(x, y, width, height)
@@ -519,6 +555,8 @@ class Obstacle:
             self.draw_crates(surface, rect)
         elif self.kind == "conveyor":
             self.draw_conveyor(surface, rect)
+        elif self.kind == "wall":
+            draw_hazard_stripes(surface, rect)               # same look as the border walls
         else:
             self.draw_pillar(surface, rect)
 
@@ -581,7 +619,7 @@ def build_minimap(obstacles):
     pygame.draw.rect(minimap, HAZARD_YELLOW, minimap.get_rect(), max(1, round(WALL_THICKNESS * MINIMAP_SCALE)))
     for obstacle in obstacles:
         r = obstacle.rect
-        pygame.draw.rect(minimap, MACHINE_GREY, (round(r.x * MINIMAP_SCALE), round(r.y * MINIMAP_SCALE),
+        pygame.draw.rect(minimap, HAZARD_YELLOW if obstacle.kind == "wall" else MACHINE_GREY, (round(r.x * MINIMAP_SCALE), round(r.y * MINIMAP_SCALE),
                                                  max(1, round(r.width * MINIMAP_SCALE)),
                                                  max(1, round(r.height * MINIMAP_SCALE))))
     return minimap
@@ -856,28 +894,34 @@ class Drone:
 # ---------------------------------------------------------------------------
 
 class Battery:
-    """A yellow battery to collect. pos is its centre; rect is the pickup box."""
+    """A battery to collect. pos is its centre; rect is the pickup box.
+    A big battery (only found in the depot) is green, larger and worth more."""
 
-    def __init__(self, x, y):
+    def __init__(self, x, y, big=False):
         self.pos = pygame.Vector2(x, y)
-        self.rect = pygame.Rect(0, 0, BATTERY_SIZE, BATTERY_SIZE)
+        self.big = big
+        self.points = BIG_BATTERY_POINTS if big else BATTERY_POINTS
+        size = BIG_BATTERY_SIZE if big else BATTERY_SIZE
+        self.rect = pygame.Rect(0, 0, size, size)
         self.rect.center = (round(x), round(y))
 
     def draw(self, surface, camera):
         """A battery cell with a lightning bolt, inside a softly pulsing ring so it's easy to spot."""
+        scale = 1.5 if self.big else 1
+        colour = DEPOT_GREEN if self.big else BATTERY_YELLOW
         centre = pygame.Vector2(camera.to_screen(self.rect).center)
         pulse = (math.sin(pygame.time.get_ticks() / 1000 * BATTERY_PULSE_SPEED) + 1) / 2   # 0..1
-        pygame.draw.circle(surface, BATTERY_YELLOW, centre, 20 + 6 * pulse, width=2)
+        pygame.draw.circle(surface, colour, centre, (20 + 6 * pulse) * scale, width=2)
 
-        body = pygame.Rect(0, 0, 18, 28)
-        body.center = (round(centre.x), round(centre.y) + 2)
-        cap = pygame.Rect(0, 0, 8, 4)
+        body = pygame.Rect(0, 0, round(18 * scale), round(28 * scale))
+        body.center = (round(centre.x), round(centre.y + 2 * scale))
+        cap = pygame.Rect(0, 0, round(8 * scale), round(4 * scale))
         cap.midbottom = body.midtop
         pygame.draw.rect(surface, BATTERY_DARK, cap)
-        pygame.draw.rect(surface, BATTERY_YELLOW, body, border_radius=4)
+        pygame.draw.rect(surface, colour, body, border_radius=4)
         pygame.draw.rect(surface, BATTERY_DARK, body, width=2, border_radius=4)
         bolt = [(2, -9), (-5, 1), (0, 1), (-2, 9), (5, -1), (0, -1)]
-        pygame.draw.polygon(surface, BATTERY_DARK, [(body.centerx + x, body.centery + y) for x, y in bolt])
+        pygame.draw.polygon(surface, BATTERY_DARK, [(body.centerx + x * scale, body.centery + y * scale) for x, y in bolt])
 
 
 class ShieldPickup:
@@ -975,6 +1019,9 @@ class Game:
         self.batteries = []
         for _ in range(BATTERY_COUNT):
             self.batteries.append(self.spawn_battery())
+        self.big_batteries = []          # the depot's batteries
+        self.big_battery_timer = 0.0     # the first one appears straight away
+        self.big_batteries_collected = 0
 
     def spawn_battery(self):
         """A new battery at a free spot away from the robot, and not bunched up with the others."""
@@ -1057,6 +1104,7 @@ class Game:
         if self.state != STATE_PLAYING:              # that hit ended the round: freeze the score
             return
         self.collect_batteries()
+        self.update_depot(dt)
         self.update_shield(dt)
         self.update_effects(dt)
 
@@ -1073,6 +1121,28 @@ class Game:
         for popup in self.popups:
             popup[1] -= dt
         self.popups = [popup for popup in self.popups if popup[1] > 0]
+
+    def update_depot(self, dt):
+        """Every BIG_BATTERY_INTERVAL seconds a big battery appears in the depot (up to BIG_BATTERY_MAX);
+        touching one gives BIG_BATTERY_POINTS."""
+        if len(self.big_batteries) < BIG_BATTERY_MAX:
+            self.big_battery_timer -= dt
+            if self.big_battery_timer <= 0:
+                self.big_battery_timer = BIG_BATTERY_INTERVAL
+                inside = DEPOT_INSIDE.inflate(-2 * BIG_BATTERY_SIZE, -2 * BIG_BATTERY_SIZE)
+                for _ in range(50):
+                    spot = pygame.Vector2(random.randint(inside.left, inside.right), random.randint(inside.top, inside.bottom))
+                    if all(spot.distance_to(battery.pos) >= BIG_BATTERY_SPACING for battery in self.big_batteries):
+                        self.big_batteries.append(Battery(spot.x, spot.y, big=True))
+                        break
+        for battery in self.big_batteries[:]:
+            if self.player.rect.colliderect(battery.rect):
+                self.big_batteries.remove(battery)
+                self.score += battery.points
+                self.big_batteries_collected += 1
+                self.popups.append([battery.pos.copy(), POPUP_TIME, f"+{battery.points}", DEPOT_GREEN])
+                self.spawn_particles(battery.pos, DEPOT_GREEN, 18, 200)
+                self.sounds.play("battery")
 
     def update_shield(self, dt):
         """Place a new shield pickup after a while without one, and let the robot pick it up."""
@@ -1229,6 +1299,8 @@ class Game:
         pygame.draw.rect(self.screen, TEXT_GREY, radar_frame.clip(area), 1)
         for battery in self.batteries:
             pygame.draw.circle(self.screen, BATTERY_YELLOW, to_minimap(battery.pos), 2)
+        for battery in self.big_batteries:
+            pygame.draw.circle(self.screen, DEPOT_GREEN, to_minimap(battery.pos), 3)
         if self.shield is not None:
             pygame.draw.circle(self.screen, SHIELD_CYAN, to_minimap(self.shield.pos), 3)
         for drone in self.drones:
@@ -1252,8 +1324,8 @@ class Game:
         for obstacle in self.obstacles:
             if self.camera.can_see(obstacle.rect):      # skip the ones off screen
                 obstacle.draw(self.screen, self.camera)
-        for battery in self.batteries:
-            if self.camera.can_see(battery.rect.inflate(30, 30)):  # room for the pulsing ring
+        for battery in self.batteries + self.big_batteries:
+            if self.camera.can_see(battery.rect.inflate(40, 40)):  # room for the pulsing ring
                 battery.draw(self.screen, self.camera)
         if self.shield is not None and self.camera.can_see(self.shield.rect.inflate(30, 30)):
             self.shield.draw(self.screen, self.camera)
@@ -1361,7 +1433,8 @@ class Game:
         if self.best_score > 0:
             self.draw_text(f"Best score {self.best_score}", self.text_font, TEXT_GREY, (middle, 260))
         self.draw_text("Collect batteries and dodge the security drones.", self.text_font, WHITE, (middle, 450))
-        self.draw_text("Grab a shield to smash them!", self.text_font, SHIELD_CYAN, (middle, 488))
+        self.draw_text("Grab a shield to smash them!   Big batteries wait in the depot (bottom-right).",
+                       self.text_font, SHIELD_CYAN, (middle, 488))
         self.draw_text("Arrows or WASD: move    Space: dash    P: pause    M: map    N: sound    F11: fullscreen",
                        self.text_font, TEXT_GREY, (middle, 540))
         if pygame.time.get_ticks() // PROMPT_BLINK_PERIOD % 2 == 0:
@@ -1379,7 +1452,7 @@ class Game:
             self.draw_text(f"Best {self.best_score}", self.text_font, TEXT_GREY, (middle, 305))
         minutes, seconds = divmod(int(self.time_survived), 60)
         self.draw_text(f"Level {self.level}      Time {minutes}:{seconds:02d}", self.text_font, TEXT_GREY, (middle, 365))
-        self.draw_text(f"Batteries {self.batteries_collected}      Drones smashed {self.drones_destroyed}",
+        self.draw_text(f"Batteries {self.batteries_collected + self.big_batteries_collected}      Drones smashed {self.drones_destroyed}",
                        self.text_font, TEXT_GREY, (middle, 405))
         self.draw_text("R or Enter: play again", self.text_font, WHITE, (middle, 540))
         self.draw_text("Esc or Q: exit", self.text_font, WHITE, (middle, 590))
