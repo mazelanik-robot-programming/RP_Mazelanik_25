@@ -1,6 +1,6 @@
 # Work Plan
 
-**Version:** v2.6 (2026-10-15) · **Deadline:** game working before class on **Friday 16 October 2026**
+**Version:** v2.7 (2026-10-15) · **Deadline:** game working before class on **Friday 16 October 2026**
 
 A step-by-step route from an empty `game.py` to the delivered project. Follow the steps in order
 and tick each box when it's done. The game design itself is in [GAME_PLAN.md](GAME_PLAN.md).
@@ -268,8 +268,8 @@ into `Game`, exactly like in step 6 (`git push -u origin feature/difficulty`, PR
 
 **Prompt:** *"Step 11: write the full README.md and add requirements.txt."*
 
-Take a screenshot of the game (Win + Shift + S), save it as `docs/screenshot.png`, and tell the AI
-so it can include it in the README.
+The AI generates a first `docs/screenshot.png` from the real game. To use your own, take a
+screenshot (Win + Shift + S) and save it over `docs/screenshot.png`.
 
 **Test:**
 - [ ] The README explains what the game is, how to install, run and play, and the controls
@@ -308,3 +308,4 @@ so it can include it in the README.
 | v2.4 | 2026-10-15 | Step 8 test for the best score and the "New best score!" message. |
 | v2.5 | 2026-10-15 | Step 9 tests: level banner and the 15-drone limit. |
 | v2.6 | 2026-10-15 | Step 10 tests: Esc as a second pause key, pause on focus loss, minimap toggle and frame, hit flash. |
+| v2.7 | 2026-10-15 | Step 11: the AI generates the first screenshot; the student can replace it. |

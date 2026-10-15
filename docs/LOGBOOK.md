@@ -760,3 +760,36 @@ step 10 (optional polish) — pause, a minimap and small visual touches.
 **Files changed:** `game.py`, `docs/GAME_PLAN.md`, `docs/WORK_PLAN.md`, `docs/LOGBOOK.md`
 
 **Suggested commit:** `feat: add pause, minimap and visual polish`
+
+---
+
+## Entry 016 — 2026-10-15 — Step 11: README and requirements
+
+**Prompt (verbatim):**
+> realize step 11 of the plan to the best of your ability, ask me for design decisions if you have any ideas on how to improve the game design
+
+**Intent:** Do step 11 of the work plan (full `README.md` and `requirements.txt`), and suggest game
+design improvements where the AI has ideas.
+
+**What the AI did:**
+- Wrote `requirements.txt` (`pygame>=2.5`).
+- Rewrote `README.md`: what the game is, scoring, install (clone, `git switch Game`,
+  `pip install -r requirements.txt`), run, a controls table, tips, project structure, and links to
+  the docs.
+- Made `docs/screenshot.png` (800 × 600) with a short script outside the repo that runs the real game
+  headlessly (`SDL_VIDEODRIVER=dummy`) for 90 frames and saves the frame. It shows the HUD, a chasing
+  drone, obstacles and the minimap. The student can replace it with their own screenshot.
+- Checked the controls in the README against `handle_event()` in `game.py`; `game.py` itself was not changed.
+- Updated `docs/WORK_PLAN.md` to v2.7.
+- Design ideas were not applied (one feature per prompt); they are listed in the reply for the student to choose.
+
+**Decisions:**
+- **`pygame>=2.5`** — the version range the game was developed with (2.5.8 on the student's machine, 2.6.1 here).
+- **Python version stated as "Python 3, developed with 3.14"** — older versions were not tested.
+- **README tells readers to `git switch Game`** — `game.py` lives on the `Game` branch until the final merge into `main`.
+- **Generated the screenshot instead of waiting for one** — the README renders correctly right away.
+- Not tested: a fresh-clone install (that is step 12).
+
+**Files changed:** `README.md`, `requirements.txt`, `docs/screenshot.png`, `docs/WORK_PLAN.md`, `docs/LOGBOOK.md`
+
+**Suggested commit:** `docs: add README and requirements.txt`
