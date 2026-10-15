@@ -89,6 +89,10 @@ PLAYER_TURN_SPEED = 14           # radians per second the robot turns to face it
 PLAYER_LIVES = 3
 INVINCIBLE_TIME = 1.5            # seconds of invincibility after a hit
 INVINCIBLE_BLINK = 100           # milliseconds the robot is shown / hidden while invincible
+DASH_SPEED = 2.6 * PLAYER_SPEED  # Space: a short burst of speed to escape (or catch) a drone
+DASH_TIME = 0.18                 # seconds a dash lasts
+DASH_COOLDOWN = 2.5              # seconds before the next dash is ready
+DASH_TRAIL_TIME = 0.25           # seconds a fading afterimage of the robot stays behind a dash
 
 # Camera
 CAMERA_SMOOTHING = 8             # higher = follows the robot more tightly
@@ -136,6 +140,8 @@ HUD_HEIGHT = 44
 HUD_ALPHA = 150                  # how dark the bar is (0-255)
 ARROW_MARGIN = 34                # distance of the battery arrow from the screen edge
 ARROW_SIZE = 14
+DASH_METER_X = 170               # where the dash meter starts (after the score)
+DASH_METER_WIDTH = 60
 
 # Levels
 POINTS_PER_LEVEL = 50
@@ -481,11 +487,39 @@ class Player:
         self.facing = 0.0
         self.lives = PLAYER_LIVES
         self.invincible_timer = 0.0      # > 0 means drones can't hurt the robot right now
+        self.move_direction = pygame.Vector2(1, 0)   # last direction moved in (length 1), used to dash
+        self.dash_timer = 0.0            # > 0 while dashing
+        self.dash_cooldown = 0.0         # > 0 until the next dash is ready
+        self.trail = []                  # afterimages left by a dash: [world position, seconds left]
 
     def update(self, dt, keys, bounds, obstacles):
         """Move with the arrow keys / WASD, stay inside bounds and out of obstacles, face the movement."""
         self.invincible_timer = max(0.0, self.invincible_timer - dt)
+        self.dash_cooldown = max(0.0, self.dash_cooldown - dt)
+        for afterimage in self.trail:
+            afterimage[1] -= dt
+        self.trail = [afterimage for afterimage in self.trail if afterimage[1] > 0]
 
+        if self.dash_timer > 0:              # dashing: fly straight on, the keys don't steer
+            self.dash_timer -= dt
+            self.trail.append([self.pos.copy(), DASH_TRAIL_TIME])
+            move_and_collide(self.pos, self.rect, self.move_direction * DASH_SPEED * dt, bounds, obstacles)
+            return
+
+        direction = self.read_direction(keys)
+        step = pygame.Vector2(0, 0)
+        if direction.length_squared() > 0:
+            self.move_direction = direction
+            step = direction * PLAYER_SPEED * dt
+            self.turn_towards(math.atan2(direction.y, direction.x), dt)
+        move_and_collide(self.pos, self.rect, step, bounds, obstacles)
+
+    @staticmethod
+    def read_direction(keys):
+        """The direction the arrow keys / WASD point in: length 1, or (0, 0) if none is held.
+
+        Normalising makes a diagonal exactly as fast as a straight line.
+        """
         direction = pygame.Vector2(0, 0)
         if keys[pygame.K_LEFT] or keys[pygame.K_a]:
             direction.x -= 1
@@ -495,14 +529,26 @@ class Player:
             direction.y -= 1
         if keys[pygame.K_DOWN] or keys[pygame.K_s]:
             direction.y += 1
-
-        step = pygame.Vector2(0, 0)
         if direction.length_squared() > 0:
-            # Normalising makes a diagonal exactly as fast as a straight line.
             direction.normalize_ip()
-            step = direction * PLAYER_SPEED * dt
-            self.turn_towards(math.atan2(direction.y, direction.x), dt)
-        move_and_collide(self.pos, self.rect, step, bounds, obstacles)
+        return direction
+
+    def dash(self, keys):
+        """Start a dash where the keys point (or, if none is held, where the robot last moved),
+        if a dash is ready. True if it started.
+
+        A dash step is at most DASH_SPEED * MAX_DT = 34 px, less than the thinnest obstacle
+        (60 px), so the normal sliding collision still stops it at walls and obstacles.
+        """
+        if self.dash_cooldown > 0 or self.dash_timer > 0:
+            return False
+        direction = self.read_direction(keys)
+        if direction.length_squared() > 0:
+            self.move_direction = direction
+        self.facing = math.atan2(self.move_direction.y, self.move_direction.x)
+        self.dash_timer = DASH_TIME
+        self.dash_cooldown = DASH_COOLDOWN
+        return True
 
     def hit(self):
         """A drone touched the robot. Lose a life unless invincible; True if a life was lost."""
@@ -523,6 +569,11 @@ class Player:
 
         While invincible after a hit, it blinks: every other INVINCIBLE_BLINK ms it isn't drawn.
         """
+        for position, time_left in self.trail:      # dash afterimages, fading out
+            ghost = pygame.Surface((PLAYER_SIZE, PLAYER_SIZE), pygame.SRCALPHA)
+            pygame.draw.rect(ghost, PURPLE + (round(120 * time_left / DASH_TRAIL_TIME),),
+                             ghost.get_rect(), border_radius=8)
+            surface.blit(ghost, ghost.get_rect(center=camera.to_screen(position)))
         if self.invincible_timer > 0 and pygame.time.get_ticks() // INVINCIBLE_BLINK % 2:
             return
         body = camera.to_screen(self.rect)
@@ -793,6 +844,8 @@ class Game:
             elif self.state == STATE_PLAYING:
                 if event.key in (pygame.K_p, pygame.K_ESCAPE):
                     self.state = STATE_PAUSED
+                elif event.key == pygame.K_SPACE:
+                    self.player.dash(pygame.key.get_pressed())
                 elif event.key == pygame.K_m:
                     self.show_minimap = not self.show_minimap
             elif self.state == STATE_PAUSED:
@@ -945,6 +998,7 @@ class Game:
         middle_y = HUD_HEIGHT // 2
         self.screen.blit(self.hud_bar, (0, 0))
         self.draw_text(f"Score {self.score}", self.text_font, WHITE, (16, middle_y), anchor="midleft")
+        self.draw_dash_meter(middle_y)
         self.draw_text(f"Level {self.level}", self.text_font, TEXT_GREY, (SCREEN_WIDTH // 2, middle_y))
 
         # One slot per life; lost lives stay as empty outlines.
@@ -955,6 +1009,14 @@ class Game:
             if i < self.player.lives:
                 pygame.draw.rect(self.screen, PURPLE, slot, border_radius=4)
             pygame.draw.rect(self.screen, PURPLE_LIGHT, slot, width=2, border_radius=4)
+
+    def draw_dash_meter(self, middle_y):
+        """A small bar in the HUD that fills up while the dash recharges; bright when it's ready."""
+        label = self.draw_text("Dash", self.text_font, TEXT_GREY, (DASH_METER_X, middle_y), anchor="midleft")
+        bar = pygame.Rect(label.right + 8, middle_y - 6, DASH_METER_WIDTH, 12)
+        ready = 1 - self.player.dash_cooldown / DASH_COOLDOWN
+        pygame.draw.rect(self.screen, PURPLE, (bar.x, bar.y, round(bar.width * ready), bar.height), border_radius=3)
+        pygame.draw.rect(self.screen, PURPLE_LIGHT if ready >= 1 else TEXT_GREY, bar, width=2, border_radius=3)
 
     def draw_level_banner(self):
         """After a level up, "Level N" shows below the HUD for a moment and fades out."""
@@ -1010,7 +1072,7 @@ class Game:
         self.draw_text("ROBO RESCUE", self.title_font, PURPLE_LIGHT, (middle, 110))
         self.draw_text("Battery Run", self.heading_font, BATTERY_YELLOW, (middle, 180))
         self.draw_text("Collect batteries and dodge the security drones.", self.text_font, WHITE, (middle, 400))
-        self.draw_text("Arrow keys or WASD: move    P: pause    M: map", self.text_font, TEXT_GREY, (middle, 445))
+        self.draw_text("Arrows or WASD: move   Space: dash   P: pause   M: map", self.text_font, TEXT_GREY, (middle, 445))
         if pygame.time.get_ticks() // PROMPT_BLINK_PERIOD % 2 == 0:
             self.draw_text("Press any key to start", self.heading_font, WHITE, (middle, 530))
 
