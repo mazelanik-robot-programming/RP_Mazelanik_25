@@ -127,16 +127,17 @@ DRONE_CHASE = "chase"            # flying straight at the robot
 DRONE_SEARCH = "search"          # lost the robot: checking where it was last seen
 DRONE_FLEE = "flee"              # the robot has a shield: fly away from it
 
-# The battery depot: a walled room in the bottom-right corner (its walls are in OBSTACLES)
-# where big batteries keep appearing
-DEPOT_AREA = pygame.Rect(3160, 2260, 800, 700)     # the depot including its walls
-DEPOT_INSIDE = pygame.Rect(3200, 2300, 760, 660)   # the floor inside it
+# The loading bay (the depot): an open yard in the bottom-right corner with charging pads where
+# big batteries keep appearing. Crates and a machine around its edge (in OBSTACLES) give the
+# boss something to crash into
+DEPOT_AREA = pygame.Rect(3160, 2260, 800, 700)     # the whole bay, up to the map's corner walls
+CHARGING_PADS = [(3480, 2560), (3640, 2730), (3460, 2800)]   # centres; one big battery each
+CHARGING_PAD_RADIUS = 36
 BIG_BATTERY_POINTS = 30
 BIG_BATTERY_SIZE = 44
-BIG_BATTERY_MAX = 3              # at most this many big batteries in the depot at once
-BIG_BATTERY_INTERVAL = 8.0       # seconds between new big batteries
-BIG_BATTERY_SPACING = 120        # gap between big batteries
-DEPOT_GREEN = (60, 230, 120)     # colour of the big batteries and the depot floor sign
+BIG_BATTERY_INTERVAL = 8.0       # seconds between new big batteries (on an empty pad)
+DEPOT_GREEN = (60, 230, 120)     # colour of the big batteries and the charging pads
+BAY_FLOOR = (44, 47, 58)         # the bay's concrete is a bit lighter than the factory floor
 
 # The boss: a big drone that guards the depot. It never goes far from it, and it takes several hits
 BOSS_RADIUS = 30
@@ -503,11 +504,21 @@ def build_floor():
     for x in (WORLD_WIDTH // 3, 2 * WORLD_WIDTH // 3):
         draw_dashed_line(floor, MARKING, (x, WALL_THICKNESS), (x, WORLD_HEIGHT - WALL_THICKNESS))
 
-    # The depot floor: hazard-green stripes painted along its inside and its name in the middle
-    pygame.draw.rect(floor, DEPOT_GREEN, DEPOT_INSIDE.inflate(-30, -30), MARKING_WIDTH, border_radius=12)
-    sign = pygame.font.Font(None, 90).render("BATTERY DEPOT", True, DEPOT_GREEN)
-    sign.set_alpha(90)
-    floor.blit(sign, sign.get_rect(center=DEPOT_INSIDE.center))
+    # The loading bay: a lighter concrete slab with a yellow boundary line, parking bays painted
+    # along the bottom, and its name. The charging pads on it are drawn each frame (they glow).
+    bay = DEPOT_AREA.clip(pygame.Rect(0, 0, WORLD_WIDTH - WALL_THICKNESS, WORLD_HEIGHT - WALL_THICKNESS))
+    floor.fill(BAY_FLOOR, bay)
+    for x in range(bay.left, bay.right, TILE_SIZE):
+        pygame.draw.line(floor, GRID, (x, bay.top), (x, bay.bottom))
+    for y in range(bay.top, bay.bottom, TILE_SIZE):
+        pygame.draw.line(floor, GRID, (bay.left, y), (bay.right, y))
+    for start, end in ((bay.topleft, bay.topright), (bay.topleft, bay.bottomleft)):
+        draw_dashed_line(floor, HAZARD_YELLOW, start, end, dash=40, gap=20)
+    for x in range(bay.left + 160, bay.right - 40, 100):     # parking bays along the bottom
+        pygame.draw.line(floor, MARKING, (x, bay.bottom - 90), (x, bay.bottom), MARKING_WIDTH)
+    sign = pygame.font.Font(None, 72).render("LOADING BAY", True, HAZARD_YELLOW)
+    sign.set_alpha(70)
+    floor.blit(sign, sign.get_rect(center=(bay.centerx + 40, bay.top + 230)))
 
     # Border walls
     for wall in (
@@ -556,9 +567,9 @@ OBSTACLES = [
     (1480, 2640, 60, 60, "pillar"), (2380, 2720, 60, 60, "pillar"),
     # bottom-right
     (2760, 2040, 60, 60, "pillar"), (2720, 2540, 240, 200, "machine"),
-    # the battery depot in the bottom-right corner: walls with a door on the top and on the left
-    (3160, 2260, 320, 40, "wall"), (3640, 2260, 320, 40, "wall"), (3160, 2300, 40, 240, "wall"),
-    (3160, 2700, 40, 260, "wall"),
+    # around the edge of the loading bay
+    (3240, 2340, 160, 80, "crate"), (3640, 2320, 200, 160, "machine"), (3240, 2660, 80, 160, "crate"),
+    (3720, 2720, 60, 60, "pillar"),
 ]
 
 
@@ -634,7 +645,7 @@ class Camera:
 # ---------------------------------------------------------------------------
 
 class Obstacle:
-    """A solid factory object (machine, crate stack, pillar or depot wall) that blocks the robot."""
+    """A solid factory object (machine, crate stack, pillar or press housing) that blocks the robot."""
 
     def __init__(self, x, y, width, height, kind):
         self.rect = pygame.Rect(x, y, width, height)
@@ -649,8 +660,6 @@ class Obstacle:
             self.draw_crates(surface, rect)
         elif self.kind == "housing":
             self.draw_housing(surface, rect)
-        elif self.kind == "wall":
-            draw_hazard_stripes(surface, rect)               # same look as the border walls
         else:
             self.draw_pillar(surface, rect)
 
@@ -858,11 +867,14 @@ def build_minimap(obstacles):
     pygame.draw.rect(minimap, HAZARD_YELLOW, minimap.get_rect(), max(1, round(WALL_THICKNESS * MINIMAP_SCALE)))
     for obstacle in obstacles:
         r = obstacle.rect
-        pygame.draw.rect(minimap, HAZARD_YELLOW if obstacle.kind == "wall" else MACHINE_GREY, (round(r.x * MINIMAP_SCALE), round(r.y * MINIMAP_SCALE),
+        pygame.draw.rect(minimap, MACHINE_GREY, (round(r.x * MINIMAP_SCALE), round(r.y * MINIMAP_SCALE),
                                                  max(1, round(r.width * MINIMAP_SCALE)),
                                                  max(1, round(r.height * MINIMAP_SCALE))))
     for x, y in STEAM_VENTS:                           # steam vents: small white circles
         pygame.draw.circle(minimap, STEAM_WHITE, (round(x * MINIMAP_SCALE), round(y * MINIMAP_SCALE)), 3, 1)
+    bay = DEPOT_AREA                                   # the loading bay: a yellow outline
+    pygame.draw.rect(minimap, HAZARD_YELLOW, (round(bay.x * MINIMAP_SCALE), round(bay.y * MINIMAP_SCALE),
+                                              round(bay.width * MINIMAP_SCALE), round(bay.height * MINIMAP_SCALE)), 1)
     for x, y, w, h, _ in CONVEYORS:                    # conveyor belts: dark stripes
         pygame.draw.rect(minimap, CONVEYOR_STRIPE, (round(x * MINIMAP_SCALE), round(y * MINIMAP_SCALE),
                                                     round(w * MINIMAP_SCALE), round(h * MINIMAP_SCALE)))
@@ -1155,7 +1167,7 @@ class Boss(Drone):
     """
 
     def __init__(self):
-        home = pygame.Vector2(DEPOT_INSIDE.center)
+        home = pygame.Vector2(DEPOT_AREA.center)
         super().__init__(home.x + BOSS_GUARD_RADIUS, home.y)
         self.home = home
         self.radius = BOSS_RADIUS
@@ -1350,7 +1362,8 @@ class Game:
         for _ in range(BATTERY_COUNT):
             self.batteries.append(self.spawn_battery())
         self.big_batteries = []          # the depot's batteries
-        self.big_battery_timer = 0.0     # the first one appears straight away
+        # Seconds until each empty charging pad has a battery again (staggered at the start)
+        self.pad_timers = {pad: i * BIG_BATTERY_INTERVAL / len(CHARGING_PADS) for i, pad in enumerate(CHARGING_PADS)}
         self.big_batteries_collected = 0
         self.boss = Boss()
         self.boss_respawn_timer = 0.0    # > 0 while the depot waits for a new boss
@@ -1465,19 +1478,18 @@ class Game:
             popup[1] -= dt
         self.popups = [popup for popup in self.popups if popup[1] > 0]
 
+    def empty_pads(self):
+        """The charging pads that have no big battery on them right now."""
+        return [pad for pad in CHARGING_PADS if all(battery.pos != pad for battery in self.big_batteries)]
+
     def update_depot(self, dt):
-        """Every BIG_BATTERY_INTERVAL seconds a big battery appears in the depot (up to BIG_BATTERY_MAX);
-        touching one gives BIG_BATTERY_POINTS."""
-        if len(self.big_batteries) < BIG_BATTERY_MAX:
-            self.big_battery_timer -= dt
-            if self.big_battery_timer <= 0:
-                self.big_battery_timer = BIG_BATTERY_INTERVAL
-                inside = DEPOT_INSIDE.inflate(-2 * BIG_BATTERY_SIZE, -2 * BIG_BATTERY_SIZE)
-                for _ in range(50):
-                    spot = pygame.Vector2(random.randint(inside.left, inside.right), random.randint(inside.top, inside.bottom))
-                    if all(spot.distance_to(battery.pos) >= BIG_BATTERY_SPACING for battery in self.big_batteries):
-                        self.big_batteries.append(Battery(spot.x, spot.y, big=True))
-                        break
+        """An empty charging pad charges up, and BIG_BATTERY_INTERVAL seconds after it was emptied a
+        big battery appears on it. Touching one gives BIG_BATTERY_POINTS."""
+        for pad in self.empty_pads():
+            self.pad_timers[pad] -= dt
+            if self.pad_timers[pad] <= 0:
+                self.pad_timers[pad] = BIG_BATTERY_INTERVAL
+                self.big_batteries.append(Battery(*pad, big=True))
         for battery in self.big_batteries[:]:
             if self.player.rect.colliderect(battery.rect):
                 self.big_batteries.remove(battery)
@@ -1526,7 +1538,7 @@ class Game:
         (but not while the robot is right next to its starting point)."""
         if self.boss is None:
             self.boss_respawn_timer -= dt
-            if self.boss_respawn_timer <= 0 and self.player.pos.distance_to(DEPOT_INSIDE.center) > 2 * BOSS_GUARD_RADIUS:
+            if self.boss_respawn_timer <= 0 and self.player.pos.distance_to(DEPOT_AREA.center) > 2 * BOSS_GUARD_RADIUS:
                 self.boss = Boss()
             return
         self.boss.update(dt, self.bounds, self.obstacles, self.player, self.clouds)
@@ -1757,6 +1769,8 @@ class Game:
         for vent in self.vents:
             if self.camera.can_see(vent.rect):
                 vent.draw_grate(self.screen, self.camera)
+        if self.camera.can_see(DEPOT_AREA):
+            self.draw_charging_pads()
         for obstacle in self.obstacles:
             if self.camera.can_see(obstacle.rect):      # skip the ones off screen
                 obstacle.draw(self.screen, self.camera)
@@ -1787,6 +1801,22 @@ class Game:
             image.set_alpha(round(255 * fade))
             rise = POPUP_RISE * (1 - fade)
             self.screen.blit(image, image.get_rect(center=self.camera.to_screen(position) - (0, 30 + rise)))
+
+    def draw_charging_pads(self):
+        """Round charging pads in the loading bay. A pad with a battery glows; an empty pad shows a
+        ring filling up until the next battery is ready."""
+        empty = self.empty_pads()
+        for pad in CHARGING_PADS:
+            charge = 1 - self.pad_timers[pad] / BIG_BATTERY_INTERVAL
+            centre = self.camera.to_screen(pad)
+            pygame.draw.circle(self.screen, CONVEYOR_DARK, centre, CHARGING_PAD_RADIUS)
+            pygame.draw.circle(self.screen, MACHINE_GREY, centre, CHARGING_PAD_RADIUS, width=3)
+            if pad in empty:
+                ring = pygame.Rect(0, 0, 2 * CHARGING_PAD_RADIUS - 10, 2 * CHARGING_PAD_RADIUS - 10)
+                ring.center = (round(centre.x), round(centre.y))
+                pygame.draw.arc(self.screen, DEPOT_GREEN, ring, math.pi / 2, math.pi / 2 + math.tau * charge, 4)
+            else:
+                pygame.draw.circle(self.screen, DEPOT_GREEN, centre, CHARGING_PAD_RADIUS - 6, width=4)
 
     def draw_hud(self):
         """The bar at the top: score on the left, level in the middle, lives on the right."""
@@ -1881,7 +1911,7 @@ class Game:
         self.draw_text("Collect batteries and dodge the security drones.", self.text_font, WHITE, (middle, 450))
         self.draw_text("Smash them with a shield, lure them into the presses, hide in the steam.",
                        self.text_font, SHIELD_CYAN, (middle, 488))
-        self.draw_text("Big batteries wait in the depot (bottom-right), guarded by a boss.",
+        self.draw_text("Big batteries charge in the loading bay (bottom-right), guarded by a boss.",
                        self.text_font, DEPOT_GREEN, (middle, 526))
         self.draw_text("Arrows or WASD: move    Space: dash    P: pause    M: map    N: sound    F11: fullscreen",
                        self.text_font, TEXT_GREY, (middle, 575))
