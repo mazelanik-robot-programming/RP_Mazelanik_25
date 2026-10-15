@@ -1005,3 +1005,45 @@ walled depot and its boss with something that looks and plays better.
 `docs: update README and plans for the second play test`
 
 **Git actions (student):** pull the new bundle into `feature/difficulty`, push, and merge into `Game` with a Pull Request.
+
+---
+
+## Entry 020 — 2026-10-15 — Preparing the submission: landing page on `main`, finished game on `Game`
+
+**Prompt (verbatim, dictated, shortened to the requests):**
+> The game is done. I'm preparing to send it in. Please tell me, is it, does it look good? [...] I think I'm gonna leave main empty, or with a readme explaining what's going on. [...] just a readme explaining the subject that we use AI, but we try to learn GitHub. And direct the teacher to go to branch game. Keep it really clean so it's easy to see where the game is. [...] as well as check if it's ready to send in. I know the game works. [...] I'm worried about the README files. Are they okay?
+
+Follow-up prompts (also dictated): how to delete branches in detail; "I have to create pull requests. Screw your pull request. [...] the game should have the best thing now. I'll check it."; then the terminal errors below.
+
+**Intent:** Review the repository before submitting, make `main` a clean landing page, and make sure the
+`Game` branch holds the finished game.
+
+**What the AI did:**
+- Reviewed all branches read-only: the finished game was only on `feature/difficulty`; GitHub's `Game`
+  was 24 commits behind. `game.py` compiles and the README's keys and numbers match the code.
+- Judged the `Game` README good (overview, screenshot, install, run, play, requirements table).
+- Wrote a new `main` README (link to `Game`, course and Git-learning note, branch table, how it was
+  built) and extended `.gitignore` with `best_score.txt`.
+- Explained branch deletion, then (after the student's objection) replaced the Pull Request route with
+  a local fast-forward merge and push.
+- Diagnosed the push error: the local branch had been created as lowercase `game`, while GitHub's is `Game`.
+  Windows ignores letter case, so a direct rename failed; renaming through a temporary name fixed it.
+- Updated `docs/WORK_PLAN.md` (v2.11) and `docs/GUIDELINES.md` (v1.3): `main` stays a landing page,
+  `Game` is not merged into `main`.
+
+**Decisions:**
+- **`main` is a landing page, not a copy of the project** — the student's choice: there is no single main
+  thing to see, so each assignment lives on its own branch and the professor is pointed to `Game`.
+- **No Pull Request for the final merge** — the student works locally and pushes; a fast-forward merge is
+  enough and keeps the history linear. (The earlier PR #1 for `feature/drones` stays as practice.)
+- **Branch names are case-sensitive on GitHub** — the brief requires exactly `Game`.
+- Still open: delete the old feature branches (optional), invite the professor, Aula Global, demo video, email the professor.
+
+**Files changed:** `README.md` (on `main`), `.gitignore`, `docs/WORK_PLAN.md`, `docs/GUIDELINES.md`, `docs/LOGBOOK.md`
+
+**Suggested commit (on `Game`):** `docs: main is a landing page; add submission log entry`
+
+**Git actions (student):** cleaned `main` (`355b56f` "make main a landing page that points to the Game branch"),
+renamed the local `game` branch to `Game` and pushed it with upstream tracking; `origin/Game` now
+points to `c0e9b1f`.
+

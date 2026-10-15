@@ -1,6 +1,6 @@
 # Project Guidelines
 
-**Version:** v1.2 (2026-10-15) · **Status:** active
+**Version:** v1.3 (2026-10-15) · **Status:** active
 
 This document describes *how* the project is built: the goal, the workflow between the
 student and the AI agent, the repository and branch structure, and the timeline.
@@ -96,13 +96,13 @@ New folders (e.g. `assets/` for sounds or images) are added only when needed.
 
 | Branch | Purpose |
 |---|---|
-| `main` | Stable branch. Starts with the project structure and docs; receives the finished game from `Game` at the end. |
+| `main` | **Landing page only.** Holds just a README that explains the course and points to the `Game` branch. `Game` is never merged into it. |
 | `Game` | **Required by the brief.** Working branch for the game; `game.py` lives here. |
 | `ROS` | **Required by the brief.** Placeholder for a later assignment: created from `main`, left untouched, and never merged with `Game`. |
 | `feature/<name>` | *Optional.* Short-lived branches off `Game` for bigger features (e.g. `feature/enemies`), merged back into `Game` through a Pull Request on GitHub. |
 
 ```
-main     ●─────────────────────────────────────●   ← final merge of Game
+main     ●─────────────────────────────────────●   ← landing-page README only
           \                                   /
 Game       ●───●───●───────────●───●───●───●─
                     \         /
@@ -167,7 +167,7 @@ High-level phases; the detailed steps are in [WORK_PLAN.md](WORK_PLAN.md).
 | 2 · Core | 14–15 Oct | Window with fixed size, game loop with clock/FPS, purple player with keyboard control, game states (welcome → playing → game over). |
 | 3 · Gameplay | 15 Oct | Enemies/obstacles, collisions, score system and on-screen score, increasing difficulty. |
 | 4 · Polish & docs | 15 Oct | End screen with play again / exit, `README.md`, `requirements.txt`, test against the checklist from a fresh clone. |
-| 5 · Delivery | by 16 Oct, before class | Merge `Game` into `main`, check sharing, record and upload the demo video, register the group in Aula Global. |
+| 5 · Delivery | by 16 Oct, before class | Keep `main` as a landing page pointing to `Game`, check sharing, record and upload the demo video, register the group in Aula Global. |
 
 ---
 
@@ -187,7 +187,7 @@ High-level phases; the detailed steps are in [WORK_PLAN.md](WORK_PLAN.md).
 - Every box in section 2 is ticked.
 - The game runs from a fresh clone following only the README instructions.
 - The logbook covers every prompt that shaped the project.
-- `main` and `Game` are pushed and the repository is shared with the team and the professor.
+- `main` (landing page) and `Game` (the project) are pushed and the repository is shared with the team and the professor.
 
 ---
 
@@ -208,3 +208,4 @@ High-level phases; the detailed steps are in [WORK_PLAN.md](WORK_PLAN.md).
 | v1 | 2026-10-14 | Initial version: goal, checklist, roles, layout, branching, workflow, roadmap. |
 | v1.1 | 2026-10-14 | Solo project (`RP_Mazelanik_25`), `ROS` never merged, links to GAME_PLAN.md and WORK_PLAN.md. |
 | v1.2 | 2026-10-15 | Cloud-session exception: with the student's explicit permission the AI commits locally and delivers the commits as a Git bundle; pushing and merging stay with the student. Checklist items B and F ticked. |
+| v1.3 | 2026-10-15 | `main` is a landing page that points to `Game`; `Game` is not merged into `main`. |

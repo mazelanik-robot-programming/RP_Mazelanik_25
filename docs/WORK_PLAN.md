@@ -1,6 +1,6 @@
 # Work Plan
 
-**Version:** v2.10 (2026-10-15) · **Deadline:** game working before class on **Friday 16 October 2026**
+**Version:** v2.11 (2026-10-15) · **Deadline:** game working before class on **Friday 16 October 2026**
 
 A step-by-step route from an empty `game.py` to the delivered project. Follow the steps in order
 and tick each box when it's done. The game design itself is in [GAME_PLAN.md](GAME_PLAN.md).
@@ -26,7 +26,7 @@ and tick each box when it's done. The game design itself is in [GAME_PLAN.md](GA
 | ✓ | 10c | *(extra)* Bigger window and map, depot and boss, crushers, steam vents | `feature/difficulty` | Thu 15 |
 | ✓ | 10d | *(extra)* Belts and side presses, loading bay, the Charger boss, softer sounds | `feature/difficulty` | Thu 15 |
 | ✓ | 11 | `README.md` and `requirements.txt` | `Game` | Thu 15 |
-| ☐ | 12 | Final test, merge into `main`, demo video, submission | `main` | Fri 16 (morning) |
+| ☐ | 12 | Final test, `main` landing page, demo video, submission | `Game` / `main` | Thu 15 / Fri 16 |
 
 Steps 1–9, 11 and 12 are required. Step 10 is only if there's time.
 If you fall behind, cut step 10 first, then simplify step 9 to "faster drones only".
@@ -365,8 +365,10 @@ screenshot (Win + Shift + S) and save it over `docs/screenshot.png`.
 1. **Fresh-clone test.** Clone the repo into a different folder, then run
    `pip install -r requirements.txt` and `python game.py`. Everything works.
 2. **Requirements check.** Every box in the checklists in [GUIDELINES.md](GUIDELINES.md) (section 2) is ticked.
-3. **Merge `Game` into `main`** with a Pull Request on GitHub (base `main`, compare `Game`).
-   The `Game` branch stays, since the professor checks `game.py` there.
+3. **Keep `main` as a landing page.** `Game` is **not** merged into `main`. `main` holds only a
+   README that explains the course and points the professor to the `Game` branch, where `game.py`,
+   the docs and the logbook live. The finished game was brought into `Game` by merging
+   `feature/difficulty` into it locally (fast-forward) and pushing.
 4. **Demo video.** Record 1–2 minutes with **Win + Alt + R** (Xbox Game Bar) or OBS showing:
    the welcome screen, movement and camera, collecting batteries, the score going up, a drone hit,
    a level-up, game over, and play again. Upload the `.mp4` to Aula Global (it is git-ignored).
@@ -391,3 +393,4 @@ screenshot (Win + Shift + S) and save it over `docs/screenshot.png`.
 | v2.8 | 2026-10-15 | Steps 1–11 ticked. New step 10b (extras: dash, shield, sound, saved best score) with its tests. |
 | v2.9 | 2026-10-15 | New step 10c (play-test changes) with its tests. |
 | v2.10 | 2026-10-15 | New step 10d (second play test) with its tests. |
+| v2.11 | 2026-10-15 | Step 12: `main` stays a landing page that points to `Game`; no merge of `Game` into `main`. |
