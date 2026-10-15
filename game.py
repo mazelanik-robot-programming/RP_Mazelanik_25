@@ -12,7 +12,7 @@ a 4000 x 3000 factory map with machines, crates, conveyors and pillars in the wa
 and a camera that follows the robot; security drones that patrol, chase the robot
 when they spot it and search where they lost it; batteries to collect; a shield
 power-up that makes the drones flee and lets the robot smash them in streaks;
-crusher presses and steam vents; a battery depot guarded by a boss drone; levels
+conveyor belts and steam vents; a battery depot guarded by a boss drone; levels
 (every 50 points the drones get faster and one more joins); a HUD, a minimap with a
 short-range radar, pause, generated sound effects, a 1280 x 720 window with F11
 fullscreen, and a best score saved between sessions.
@@ -108,9 +108,6 @@ CAMERA_SMOOTHING = 8             # higher = follows the robot more tightly
 # Obstacles
 CRATE_SIZE = 80                  # one crate; a "crate stack" is several in a row
 BLINK_PERIOD = 600               # milliseconds between machine lights switching
-CONVEYOR_SPEED = 40              # pixels per second the conveyor stripes move
-CONVEYOR_STRIPE_WIDTH = 14
-CONVEYOR_STRIPE_GAP = 26
 
 # Drones
 DRONE_RADIUS = 16                # touching distance (and half the size of its collision box)
@@ -143,7 +140,7 @@ DEPOT_GREEN = (60, 230, 120)     # colour of the big batteries and the depot flo
 
 # The boss: a big drone that guards the depot. It never goes far from it, and it takes several hits
 BOSS_RADIUS = 30
-BOSS_HEALTH = 3                  # shield rams (or crushers) needed to destroy it
+BOSS_HEALTH = 3                  # shield rams (or presses) needed to destroy it
 BOSS_GUARD_SPEED = 110           # pixels per second while circling inside the depot
 BOSS_GUARD_RADIUS = 200          # size of that circle
 BOSS_CHASE_SPEED = 205           # slower than the robot (260)
@@ -156,14 +153,11 @@ BOSS_RESPAWN_TIME = 45.0         # seconds until a new boss guards the depot
 BOSS_ORANGE = (255, 120, 30)
 BOSS_DARK = (120, 40, 10)
 
-# Crusher presses: a heavy press over a floor pad slams down on a rhythm. Anything under it
-# is crushed: drones are destroyed, the boss loses health, the robot loses a life (unless shielded)
-CRUSHER_SIZE = 120               # the pad (the press is not solid: things move across the pad freely)
-CRUSHER_UP_TIME = 2.6            # seconds raised (safe)...
-CRUSHER_WARN_TIME = 0.8          # ...shaking with a red light (get off!)...
-CRUSHER_DOWN_TIME = 0.5          # ...down (crushes)...
-CRUSHER_LIFT_TIME = 0.5          # ...lifting again (safe)
-CRUSHER_CYCLE = CRUSHER_UP_TIME + CRUSHER_WARN_TIME + CRUSHER_DOWN_TIME + CRUSHER_LIFT_TIME
+# Conveyor belts: floor that moves. They aren't solid: the robot can drive onto them and is
+# carried along (faster when it goes with the belt, slower against it). Drones fly over them.
+BELT_SPEED = 150                 # pixels per second the belt carries the robot
+BELT_WIDTH = 100
+CHEVRON_GAP = 40                 # distance between the arrows painted on a belt
 
 # Steam vents: floor grates that puff a cloud of steam now and then. While the robot is
 # inside a cloud, drones (and the boss) can't see it
@@ -521,14 +515,14 @@ def build_floor():
 OBSTACLES = [
     # top-left
     (300, 200, 160, 200, "machine"), (880, 320, 60, 60, "pillar"), (1220, 400, 240, 200, "machine"),
-    (180, 660, 60, 360, "conveyor"), (940, 660, 60, 60, "pillar"), (480, 800, 160, 240, "machine"),
+    (940, 660, 60, 60, "pillar"), (480, 800, 160, 240, "machine"),
     (1000, 960, 160, 80, "crate"),
     # top-middle
-    (2080, 180, 60, 60, "pillar"), (2600, 200, 60, 360, "conveyor"), (1660, 460, 240, 240, "machine"),
-    (2200, 480, 160, 80, "crate"), (2440, 840, 240, 160, "machine"), (1440, 880, 360, 60, "conveyor"),
+    (2080, 180, 60, 60, "pillar"), (1660, 460, 240, 240, "machine"),
+    (2200, 480, 160, 80, "crate"), (2440, 840, 240, 160, "machine"),
     (2100, 900, 80, 80, "crate"),
     # top-right
-    (2920, 180, 160, 240, "machine"), (3580, 200, 60, 360, "conveyor"), (3340, 340, 80, 80, "crate"),
+    (2920, 180, 160, 240, "machine"), (3340, 340, 80, 80, "crate"),
     (2860, 720, 240, 160, "machine"), (3620, 720, 200, 160, "machine"),
     # middle-left
     (660, 1200, 160, 80, "crate"), (260, 1220, 200, 200, "machine"), (1260, 1240, 200, 240, "machine"),
@@ -536,33 +530,40 @@ OBSTACLES = [
     (1020, 1840, 80, 160, "crate"),
     # middle
     (1820, 1100, 60, 60, "pillar"), (2460, 1360, 160, 200, "machine"), (1380, 1760, 60, 60, "pillar"),
-    (2400, 1840, 200, 160, "machine"), (1720, 1940, 60, 360, "conveyor"),
+    (2400, 1840, 200, 160, "machine"),
     # middle-right
     (3100, 1060, 80, 160, "crate"), (3340, 1100, 160, 80, "crate"), (3660, 1300, 60, 60, "pillar"),
-    (2800, 1380, 360, 60, "conveyor"), (3740, 1620, 60, 360, "conveyor"), (3180, 1640, 240, 240, "machine"),
+    (3180, 1640, 240, 240, "machine"),
     (2780, 1660, 60, 60, "pillar"),
     # bottom-left
     (460, 2040, 80, 240, "crate"), (700, 2160, 80, 160, "crate"), (200, 2180, 60, 60, "pillar"),
     (1180, 2560, 80, 160, "crate"), (440, 2620, 240, 80, "crate"), (960, 2760, 60, 60, "pillar"),
     # bottom-middle
     (1400, 2060, 160, 200, "machine"), (1980, 2280, 240, 80, "crate"), (2660, 2300, 60, 60, "pillar"),
-    (1480, 2640, 60, 60, "pillar"), (1860, 2720, 360, 60, "conveyor"), (2380, 2720, 60, 60, "pillar"),
+    (1480, 2640, 60, 60, "pillar"), (2380, 2720, 60, 60, "pillar"),
     # bottom-right
-    (2760, 2040, 60, 60, "pillar"), (3180, 2040, 360, 60, "conveyor"), (2720, 2540, 240, 200, "machine"),
+    (2760, 2040, 60, 60, "pillar"), (2720, 2540, 240, 200, "machine"),
     # the battery depot in the bottom-right corner: walls with a door on the top and on the left
     (3160, 2260, 320, 40, "wall"), (3640, 2260, 320, 40, "wall"), (3160, 2300, 40, 240, "wall"),
     (3160, 2700, 40, 260, "wall"),
 ]
 
 
-# Top-left corners of the crusher pads: one outside each depot door, the others in open lanes.
-CRUSHERS = [(3500, 2100), (3000, 2560), (3360, 480), (220, 480), (2340, 2180), (840, 2020), (2980, 1580), (940, 1180)]
+# Conveyor belts: (x, y, length or width, ..., direction). Long side 360 px, BELT_WIDTH across.
+CONVEYORS = [
+    (160, 660, BELT_WIDTH, 360, "down"), (2580, 200, BELT_WIDTH, 360, "up"),
+    (1440, 860, 360, BELT_WIDTH, "right"), (3560, 200, BELT_WIDTH, 360, "down"),
+    (2800, 1360, 360, BELT_WIDTH, "left"), (3720, 1620, BELT_WIDTH, 360, "down"),
+    (1700, 1940, BELT_WIDTH, 360, "up"), (1860, 2700, 360, BELT_WIDTH, "right"),
+    (3180, 2020, 360, BELT_WIDTH, "right"),
+]
+BELT_DIRECTIONS = {"right": (1, 0), "left": (-1, 0), "down": (0, 1), "up": (0, -1)}
 
 # Centres of the steam vents
 STEAM_VENTS = [(220, 2640), (3740, 1200), (1420, 300), (1940, 840), (440, 1580), (1540, 1680), (2480, 540), (2540, 1180)]
 
 # Places where random batteries, shields and drones never appear
-NO_SPAWN_ZONES = ([DEPOT_AREA] + [pygame.Rect(x, y, CRUSHER_SIZE, CRUSHER_SIZE) for x, y in CRUSHERS]
+NO_SPAWN_ZONES = ([DEPOT_AREA] + [pygame.Rect(x, y, w, h) for x, y, w, h, _ in CONVEYORS]
                   + [pygame.Rect(x - VENT_SIZE // 2, y - VENT_SIZE // 2, VENT_SIZE, VENT_SIZE) for x, y in STEAM_VENTS])
 
 
@@ -619,7 +620,7 @@ class Camera:
 # ---------------------------------------------------------------------------
 
 class Obstacle:
-    """A solid factory object (machine, crate stack, conveyor, pillar or depot wall) that blocks the robot."""
+    """A solid factory object (machine, crate stack, pillar or depot wall) that blocks the robot."""
 
     def __init__(self, x, y, width, height, kind):
         self.rect = pygame.Rect(x, y, width, height)
@@ -632,8 +633,6 @@ class Obstacle:
             self.draw_machine(surface, rect)
         elif self.kind == "crate":
             self.draw_crates(surface, rect)
-        elif self.kind == "conveyor":
-            self.draw_conveyor(surface, rect)
         elif self.kind == "wall":
             draw_hazard_stripes(surface, rect)               # same look as the border walls
         else:
@@ -664,84 +663,42 @@ class Obstacle:
                 pygame.draw.line(surface, CRATE_DARK, crate.topleft, crate.bottomright, 3)
                 pygame.draw.line(surface, CRATE_DARK, crate.topright, crate.bottomleft, 3)
 
-    def draw_conveyor(self, surface, rect):
-        """A dark belt with light stripes that slide along it, and grey rails."""
-        pygame.draw.rect(surface, CONVEYOR_DARK, rect)
-        period = CONVEYOR_STRIPE_WIDTH + CONVEYOR_STRIPE_GAP
-        shift = pygame.time.get_ticks() * CONVEYOR_SPEED // 1000 % period
-        surface.set_clip(rect)
-        if rect.width >= rect.height:                    # horizontal belt: stripes slant across it
-            for left in range(rect.left - rect.height - period, rect.right, period):
-                x = left + shift
-                pygame.draw.polygon(surface, CONVEYOR_STRIPE, [
-                    (x, rect.bottom), (x + CONVEYOR_STRIPE_WIDTH, rect.bottom),
-                    (x + CONVEYOR_STRIPE_WIDTH + rect.height, rect.top), (x + rect.height, rect.top)])
-        else:                                            # vertical belt
-            for top in range(rect.top - rect.width - period, rect.bottom, period):
-                y = top + shift
-                pygame.draw.polygon(surface, CONVEYOR_STRIPE, [
-                    (rect.left, y), (rect.left, y + CONVEYOR_STRIPE_WIDTH),
-                    (rect.right, y + CONVEYOR_STRIPE_WIDTH + rect.width), (rect.right, y + rect.width)])
-        surface.set_clip(None)
-        pygame.draw.rect(surface, MACHINE_GREY, rect, width=4)
-
     def draw_pillar(self, surface, rect):
         """A concrete pillar with a hazard-striped edge."""
         draw_hazard_stripes(surface, rect)
         pygame.draw.rect(surface, PILLAR_GREY, rect.inflate(-16, -16))
 
 
-class Crusher:
-    """A press over a floor pad. Every crusher runs the same cycle (up, warning, down, lift),
-    each one shifted in time so they don't all slam together."""
+class Conveyor:
+    """A conveyor belt in the floor. Chevrons painted on it slide along to show which way it runs."""
 
-    def __init__(self, x, y, index):
-        self.rect = pygame.Rect(x, y, CRUSHER_SIZE, CRUSHER_SIZE)
-        self.offset = index * 1.3                      # seconds: spreads the slams out
-        self.was_down = False                          # to notice the moment it slams
+    def __init__(self, x, y, width, height, direction):
+        self.rect = pygame.Rect(x, y, width, height)
+        self.direction = pygame.Vector2(BELT_DIRECTIONS[direction])
 
-    def phase(self, time):
-        """("up" | "warn" | "down" | "lift", how far through that part 0..1) at game time `time`."""
-        t = (time + self.offset) % CRUSHER_CYCLE
-        for name, length in (("up", CRUSHER_UP_TIME), ("warn", CRUSHER_WARN_TIME),
-                             ("down", CRUSHER_DOWN_TIME), ("lift", CRUSHER_LIFT_TIME)):
-            if t < length:
-                return name, t / length
-            t -= length
-        return "up", 0.0
+    def carries(self, point):
+        """True if point (the robot's centre) is on the belt."""
+        return self.rect.collidepoint(point)
 
-    @property
-    def danger_zone(self):
-        """The part of the pad where things get crushed (a bit smaller than the pad, to be fair)."""
-        return self.rect.inflate(-16, -16)
-
-    def draw_pad(self, surface, camera):
-        """The floor pad: a hazard-striped frame around a dark square, drawn under everything."""
-        pad = camera.to_screen(self.rect)
-        draw_hazard_stripes(surface, pad)
-        pygame.draw.rect(surface, CONVEYOR_DARK, pad.inflate(-20, -20))
-
-    def draw_head(self, surface, camera, time):
-        """The press: raised it looks smaller and higher, with a shadow on the pad; it shakes
-        before it slams; down it covers the whole pad."""
-        name, progress = self.phase(time)
-        lowered = {"up": 0.0, "warn": 0.0, "down": 1.0, "lift": 1 - progress}[name]
-        pad = camera.to_screen(self.rect)
-        shadow = pad.inflate(-60 + 50 * lowered, -60 + 50 * lowered)
-        pygame.draw.ellipse(surface, BLACK, shadow)
-        size = round(CRUSHER_SIZE * (0.75 + 0.25 * lowered))
-        head = pygame.Rect(0, 0, size, size)
-        head.center = (pad.centerx, pad.centery - round(36 * (1 - lowered)))
-        if name == "warn":
-            head.move_ip(random.randint(-3, 3), random.randint(-2, 2))
-        pygame.draw.rect(surface, MACHINE_DARK if lowered == 1 else MACHINE_GREY, head, border_radius=6)
-        pygame.draw.rect(surface, MACHINE_DARK, head, width=4, border_radius=6)
-        pygame.draw.line(surface, MACHINE_DARK, head.topleft, head.bottomright, 4)
-        pygame.draw.line(surface, MACHINE_DARK, head.topright, head.bottomleft, 4)
-        warning = name == "warn" and pygame.time.get_ticks() // 100 % 2 == 0
-        light = LIGHT_RED if warning or name == "down" else (LIGHT_GREEN if name == "up" else LIGHT_OFF)
-        pygame.draw.circle(surface, light, head.center, 9)
-        pygame.draw.circle(surface, MACHINE_DARK, head.center, 9, width=2)
+    def draw(self, surface, camera, time):
+        """Dark belt, side rails, and chevrons (arrow heads) moving in the belt's direction."""
+        belt = camera.to_screen(self.rect)
+        pygame.draw.rect(surface, CONVEYOR_DARK, belt)
+        along = self.direction
+        across = pygame.Vector2(-along.y, along.x)
+        length = belt.width if along.x else belt.height
+        half_width = (belt.height if along.x else belt.width) / 2 - 14
+        start = pygame.Vector2(belt.center) - along * (length / 2)
+        shift = time * BELT_SPEED % CHEVRON_GAP
+        surface.set_clip(belt)
+        for distance in range(-CHEVRON_GAP, int(length) + CHEVRON_GAP, CHEVRON_GAP):
+            tip = start + along * (distance + shift)
+            points = [tip - along * 14 + across * half_width, tip, tip - along * 14 - across * half_width]
+            pygame.draw.lines(surface, CONVEYOR_STRIPE, False, points, 6)
+        surface.set_clip(None)
+        for side in (-1, 1):                            # rails along both long edges
+            offset = across * (half_width + 10) * side
+            pygame.draw.line(surface, MACHINE_GREY, start + offset, start + along * length + offset, 4)
 
 
 class SteamVent:
@@ -804,9 +761,9 @@ def build_minimap(obstacles):
                                                  max(1, round(r.height * MINIMAP_SCALE))))
     for x, y in STEAM_VENTS:                           # steam vents: small white circles
         pygame.draw.circle(minimap, STEAM_WHITE, (round(x * MINIMAP_SCALE), round(y * MINIMAP_SCALE)), 3, 1)
-    for x, y in CRUSHERS:                              # crushers: red squares
-        pygame.draw.rect(minimap, LIGHT_RED, (round(x * MINIMAP_SCALE), round(y * MINIMAP_SCALE),
-                                              round(CRUSHER_SIZE * MINIMAP_SCALE), round(CRUSHER_SIZE * MINIMAP_SCALE)), 1)
+    for x, y, w, h, _ in CONVEYORS:                    # conveyor belts: dark stripes
+        pygame.draw.rect(minimap, CONVEYOR_STRIPE, (round(x * MINIMAP_SCALE), round(y * MINIMAP_SCALE),
+                                                    round(w * MINIMAP_SCALE), round(h * MINIMAP_SCALE)))
     return minimap
 
 
@@ -1092,7 +1049,7 @@ class Boss(Drone):
 
     It circles inside the depot. When the robot comes close (and is inside BOSS_LEASH) it chases
     it, a bit slower than the robot; when the robot leaves that area it goes back home.
-    A shield ram (or a crusher) takes one health point, throws it back and stuns it for a moment.
+    A shield ram (or a press) takes one health point, throws it back and stuns it for a moment.
     """
 
     def __init__(self):
@@ -1251,10 +1208,10 @@ class Game:
                                   WORLD_WIDTH - 2 * WALL_THICKNESS,
                                   WORLD_HEIGHT - 2 * WALL_THICKNESS)
         self.obstacles = [Obstacle(*data) for data in OBSTACLES]
-        self.crushers = [Crusher(x, y, i) for i, (x, y) in enumerate(CRUSHERS)]
+        self.conveyors = [Conveyor(*data) for data in CONVEYORS]
         self.vents = [SteamVent(x, y, i) for i, (x, y) in enumerate(STEAM_VENTS)]
         self.clouds = []                 # (centre, radius) of each steam cloud right now
-        self.world_time = 0.0            # seconds of play; the crushers run on it, so pausing stops them
+        self.world_time = 0.0            # seconds of play; belts, vents and presses run on it, so pausing stops them
 
         self.best_score = load_best_score()   # kept between rounds and saved to a file
         self.new_best = False            # did the last round beat the previous best?
@@ -1364,6 +1321,11 @@ class Game:
         if self.state != STATE_PLAYING:
             return
         self.player.update(dt, pygame.key.get_pressed(), self.bounds, self.obstacles)
+        for belt in self.conveyors:                     # a belt carries the robot along
+            if belt.carries(self.player.pos):
+                move_and_collide(self.player.pos, self.player.rect, belt.direction * BELT_SPEED * dt,
+                                 self.bounds, self.obstacles)
+                break
         self.update_vents()
         self.alert_timer = max(0.0, self.alert_timer - dt)
         for drone in self.drones:
@@ -1376,7 +1338,6 @@ class Game:
         self.check_collisions()
         if self.state == STATE_PLAYING:
             self.world_time += dt
-            self.update_crushers()
         if self.state != STATE_PLAYING:              # that hit ended the round: freeze the score
             return
         self.collect_batteries()
@@ -1433,30 +1394,6 @@ class Game:
                 self.sounds.play("steam")
             vent.was_steaming = steaming
 
-    def update_crushers(self):
-        """A crusher that is down crushes what's under it: drones (points only if the drone was
-        chasing the robot, so it was lured there), the boss (one health point), and the robot."""
-        for crusher in self.crushers:
-            name, _ = crusher.phase(self.world_time)
-            down = name == "down"
-            if down and not crusher.was_down and self.camera.can_see(crusher.rect):   # the slam
-                self.spawn_particles(crusher.rect.center, MACHINE_GREY, 16, 260)
-                self.shake_timer = max(self.shake_timer, SHAKE_TIME / 2)
-                self.sounds.play("press")
-            crusher.was_down = down
-            if not down:
-                continue
-            zone = crusher.danger_zone
-            for drone in self.drones[:]:
-                if zone.collidepoint(drone.pos):
-                    self.destroy_drone(drone, crushed=True)
-            if self.boss is not None and zone.collidepoint(self.boss.pos):
-                self.damage_boss(pygame.Vector2(zone.center))
-            if self.player.rect.colliderect(zone) and self.player.hit():
-                self.robot_hurt()
-                if self.state != STATE_PLAYING:
-                    return
-
     def update_boss(self, dt):
         """Move the boss; after it is destroyed, a new one arrives BOSS_RESPAWN_TIME seconds later
         (but not while the robot is right next to its starting point)."""
@@ -1468,7 +1405,7 @@ class Game:
         self.boss.update(dt, self.bounds, self.obstacles, self.player, self.clouds)
 
     def damage_boss(self, away_from):
-        """One hit on the boss (from a shield ram or a crusher); destroying it gives BOSS_POINTS."""
+        """One hit on the boss (from a shield ram or a press); destroying it gives BOSS_POINTS."""
         boss = self.boss
         if boss.stun > 0:                                # still dazed from the last hit: no damage
             return
@@ -1528,7 +1465,7 @@ class Game:
     def destroy_drone(self, drone, crushed=False):
         """A drone is destroyed: an explosion and a new drone a while later.
         Caught by the shielded robot: points that grow with the streak (25, 50, 75...), and the
-        shield lasts longer. Crushed by a crusher: 25 points if it was chasing the robot."""
+        shield lasts longer. Crushed by a press: 25 points if it was chasing the robot."""
         self.drones.remove(drone)
         self.drone_respawns.append(DRONE_RESPAWN_TIME)
         self.spawn_particles(drone.pos, DRONE_RED, 22, 300)
@@ -1687,9 +1624,9 @@ class Game:
     def draw_world(self):
         """Map layer: copy the part of the floor the camera sees, then draw things on top of it."""
         self.screen.blit(self.floor, (0, 0), self.camera.view)
-        for crusher in self.crushers:
-            if self.camera.can_see(crusher.rect):
-                crusher.draw_pad(self.screen, self.camera)
+        for belt in self.conveyors:
+            if self.camera.can_see(belt.rect):
+                belt.draw(self.screen, self.camera, self.world_time)
         for vent in self.vents:
             if self.camera.can_see(vent.rect):
                 vent.draw_grate(self.screen, self.camera)
@@ -1712,9 +1649,6 @@ class Game:
         for drone in self.drones + ([self.boss] if self.boss else []):   # drones fly, so they go on top
             if self.camera.can_see(drone.rect.inflate(40, 100)):  # room for rotors and the "!"
                 drone.draw(self.screen, self.camera, self.text_font)
-        for crusher in self.crushers:                   # the presses hang above everything on the floor
-            if self.camera.can_see(crusher.rect.inflate(0, 80)):
-                crusher.draw_head(self.screen, self.camera, self.world_time)
         for position, _, time_left, colour in self.particles:
             pygame.draw.circle(self.screen, colour, self.camera.to_screen(position), 1 + 3 * time_left / PARTICLE_TIME)
         for position, time_left, text, colour in self.popups:   # "+10" floats up and fades out
@@ -1815,7 +1749,7 @@ class Game:
         if self.best_score > 0:
             self.draw_text(f"Best score {self.best_score}", self.text_font, TEXT_GREY, (middle, 260))
         self.draw_text("Collect batteries and dodge the security drones.", self.text_font, WHITE, (middle, 450))
-        self.draw_text("Smash them with a shield, lure them under a crusher, hide in the steam.",
+        self.draw_text("Smash them with a shield, ride the conveyor belts, hide in the steam.",
                        self.text_font, SHIELD_CYAN, (middle, 488))
         self.draw_text("Big batteries wait in the depot (bottom-right), guarded by a boss.",
                        self.text_font, DEPOT_GREEN, (middle, 526))
