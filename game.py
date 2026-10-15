@@ -20,6 +20,7 @@ minimap (M) and a red flash when the robot is hit.
 
 import array
 import math
+import os
 import random
 
 import pygame
@@ -35,6 +36,9 @@ SCREEN_WIDTH, SCREEN_HEIGHT = 800, 600
 FPS = 60
 MAX_DT = 0.05                    # longest time step allowed (s), so one slow frame can't make things jump through walls
 TITLE = "Robo Rescue: Battery Run"
+
+# The best score is saved in this file, next to game.py, so it's kept after closing the game
+BEST_SCORE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "best_score.txt")
 
 # Game states
 STATE_WELCOME = "welcome"
@@ -264,6 +268,24 @@ def random_free_position(size, obstacles, bounds, away_from, min_distance):
         if distance > best_distance:
             best, best_distance = spot, distance
     return best
+
+
+def load_best_score():
+    """The best score saved by an earlier game, or 0 if there is none (or the file is unreadable)."""
+    try:
+        with open(BEST_SCORE_FILE) as file:
+            return max(0, int(file.read().strip()))
+    except (OSError, ValueError):
+        return 0
+
+
+def save_best_score(score):
+    """Save the best score; if the folder is read-only, the game simply doesn't remember it."""
+    try:
+        with open(BEST_SCORE_FILE, "w") as file:
+            file.write(str(score))
+    except OSError:
+        pass
 
 
 # ---------------------------------------------------------------------------
@@ -917,7 +939,7 @@ class Game:
                                   WORLD_HEIGHT - 2 * WALL_THICKNESS)
         self.obstacles = [Obstacle(*data) for data in OBSTACLES]
 
-        self.best_score = 0              # best of this session; kept between rounds (not in reset)
+        self.best_score = load_best_score()   # kept between rounds and saved to a file
         self.new_best = False            # did the last round beat the previous best?
         self.minimap = build_minimap(self.obstacles).convert()   # the static part, drawn once
         self.minimap.set_alpha(MINIMAP_ALPHA)
@@ -932,6 +954,9 @@ class Game:
         self.level_banner_timer = 0.0    # > 0 while "Level N" is shown after a level up
         self.hit_flash_timer = 0.0       # > 0 while the screen flashes red after a hit
         self.survival_timer = 0.0        # seconds survived since the last survival point
+        self.time_survived = 0.0         # round statistics for the game over screen
+        self.batteries_collected = 0
+        self.drones_destroyed = 0
         self.popups = []                 # floating "+10" texts: [world position, seconds left, text, colour]
         self.particles = []              # sparks: [world position, velocity, seconds left, colour]
         self.shake_timer = 0.0           # > 0 while the camera shakes
@@ -1026,6 +1051,7 @@ class Game:
         self.update_effects(dt)
 
         # Survival bonus: one point for every full second survived.
+        self.time_survived += dt
         self.survival_timer += dt
         while self.survival_timer >= 1:
             self.survival_timer -= 1
@@ -1078,6 +1104,7 @@ class Game:
         self.drones.remove(drone)
         self.drone_respawns.append(DRONE_RESPAWN_TIME)
         self.score += DRONE_POINTS
+        self.drones_destroyed += 1
         self.popups.append([drone.pos.copy(), POPUP_TIME, f"+{DRONE_POINTS}", SHIELD_CYAN])
         self.spawn_particles(drone.pos, DRONE_RED, 22, 300)
         self.spawn_particles(drone.pos, HAZARD_YELLOW, 10, 200)
@@ -1105,6 +1132,7 @@ class Game:
             if self.player.rect.colliderect(battery.rect):
                 self.batteries.remove(battery)
                 self.score += BATTERY_POINTS
+                self.batteries_collected += 1
                 self.popups.append([battery.pos.copy(), POPUP_TIME, f"+{BATTERY_POINTS}", BATTERY_YELLOW])
                 self.spawn_particles(battery.pos, BATTERY_YELLOW, 12, 160)
                 self.sounds.play("battery")
@@ -1129,9 +1157,11 @@ class Game:
                 return                                  # at most one hit per frame
 
     def end_round(self):
-        """The last life is gone: remember the best score and show the game over screen."""
+        """The last life is gone: remember (and save) the best score and show the game over screen."""
         self.new_best = self.best_score > 0 and self.score > self.best_score
-        self.best_score = max(self.best_score, self.score)
+        if self.score > self.best_score:
+            self.best_score = self.score
+            save_best_score(self.best_score)
         self.state = STATE_GAME_OVER
         self.sounds.play("game over")
 
@@ -1304,6 +1334,8 @@ class Game:
         self.player.draw(self.screen, self.camera)      # keep the robot bright in the middle
         self.draw_text("ROBO RESCUE", self.title_font, PURPLE_LIGHT, (middle, 110))
         self.draw_text("Battery Run", self.heading_font, BATTERY_YELLOW, (middle, 180))
+        if self.best_score > 0:
+            self.draw_text(f"Best score {self.best_score}", self.text_font, TEXT_GREY, (middle, 225))
         self.draw_text("Collect batteries and dodge the security drones.", self.text_font, WHITE, (middle, 385))
         self.draw_text("Grab a shield to smash them!", self.text_font, SHIELD_CYAN, (middle, 420))
         self.draw_text("Arrows or WASD: move    Space: dash", self.text_font, TEXT_GREY, (middle, 460))
@@ -1321,9 +1353,12 @@ class Game:
             self.draw_text("New best score!", self.text_font, BATTERY_YELLOW, (middle, 285))
         else:
             self.draw_text(f"Best {self.best_score}", self.text_font, TEXT_GREY, (middle, 285))
-        self.draw_text(f"Level {self.level}", self.text_font, TEXT_GREY, (middle, 325))
-        self.draw_text("R or Enter: play again", self.text_font, WHITE, (middle, 440))
-        self.draw_text("Esc or Q: exit", self.text_font, WHITE, (middle, 485))
+        minutes, seconds = divmod(int(self.time_survived), 60)
+        self.draw_text(f"Level {self.level}      Time {minutes}:{seconds:02d}", self.text_font, TEXT_GREY, (middle, 330))
+        self.draw_text(f"Batteries {self.batteries_collected}      Drones smashed {self.drones_destroyed}",
+                       self.text_font, TEXT_GREY, (middle, 368))
+        self.draw_text("R or Enter: play again", self.text_font, WHITE, (middle, 450))
+        self.draw_text("Esc or Q: exit", self.text_font, WHITE, (middle, 495))
 
 
 # ---------------------------------------------------------------------------

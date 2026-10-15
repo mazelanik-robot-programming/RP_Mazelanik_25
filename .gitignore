@@ -19,3 +19,6 @@ desktop.ini
 *.mp4
 *.mov
 *.mkv
+
+# Best score saved by the game
+best_score.txt
