@@ -31,7 +31,7 @@ import pygame
 # ---------------------------------------------------------------------------
 
 # Screen
-SCREEN_WIDTH, SCREEN_HEIGHT = 800, 600
+SCREEN_WIDTH, SCREEN_HEIGHT = 1280, 720   # F11 switches to fullscreen (scaled, same size inside)
 FPS = 60
 MAX_DT = 0.05                    # longest time step allowed (s), so one slow frame can't make things jump through walls
 TITLE = "Robo Rescue: Battery Run"
@@ -46,9 +46,9 @@ STATE_GAME_OVER = "game over"
 STATE_PAUSED = "paused"
 
 # Text and screens
-TITLE_FONT_SIZE = 110
-HEADING_FONT_SIZE = 64
-TEXT_FONT_SIZE = 34
+TITLE_FONT_SIZE = 140
+HEADING_FONT_SIZE = 72
+TEXT_FONT_SIZE = 36
 OVERLAY_ALPHA = 170              # how strongly the map is dimmed behind the welcome / game over text (0-255)
 PROMPT_BLINK_PERIOD = 500        # milliseconds the "press any key" prompt stays on or off
 
@@ -168,9 +168,9 @@ HUD_HEIGHT = 44
 HUD_ALPHA = 150                  # how dark the bar is (0-255)
 ARROW_MARGIN = 34                # distance of the battery arrow from the screen edge
 ARROW_SIZE = 14
-DASH_METER_X = 170               # where the dash meter starts (after the score)
+DASH_METER_X = 190               # where the dash meter starts (after the score)
 DASH_METER_WIDTH = 60
-SHIELD_HUD_X = 480               # where "Shield N" shows while the shield is on
+SHIELD_HUD_X = SCREEN_WIDTH // 2 + 110              # where "Shield N" shows while the shield is on
 
 # Levels
 POINTS_PER_LEVEL = 50
@@ -911,7 +911,9 @@ class Game:
     """
 
     def __init__(self):
-        self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
+        # SCALED: the game always draws at SCREEN_WIDTH x SCREEN_HEIGHT, and pygame stretches that
+        # to fill the screen in fullscreen (F11), keeping the proportions.
+        self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SCALED)
         pygame.display.set_caption(TITLE)
         self.clock = pygame.time.Clock()
         self.running = True
@@ -1002,6 +1004,11 @@ class Game:
         """React to a single event. What a key press means depends on the current state."""
         if event.type == pygame.QUIT:
             self.running = False
+        elif event.type == pygame.KEYDOWN and event.key == pygame.K_F11:
+            try:
+                pygame.display.toggle_fullscreen()              # works in every state
+            except pygame.error:                                # some systems can't: stay windowed
+                pass
         elif event.type == pygame.WINDOWFOCUSLOST and self.state == STATE_PLAYING:
             self.state = STATE_PAUSED                           # clicked another window: pause
         elif event.type == pygame.KEYDOWN:
@@ -1220,8 +1227,9 @@ class Game:
         middle = SCREEN_WIDTH // 2
         self.screen.blit(self.overlay, (0, 0))
         self.draw_text("PAUSED", self.title_font, WHITE, (middle, 250))
-        self.draw_text("P or Esc: resume", self.text_font, TEXT_GREY, (middle, 340))
-        self.draw_text(f"N: sound {'off' if self.sounds.muted else 'on'}", self.text_font, TEXT_GREY, (middle, 380))
+        self.draw_text("P or Esc: resume", self.text_font, TEXT_GREY, (middle, 440))
+        self.draw_text(f"N: sound {'off' if self.sounds.muted else 'on'}    F11: fullscreen",
+                       self.text_font, TEXT_GREY, (middle, 485))
 
     def draw_world(self):
         """Map layer: copy the part of the floor the camera sees, then draw things on top of it."""
@@ -1234,7 +1242,8 @@ class Game:
                 battery.draw(self.screen, self.camera)
         if self.shield is not None and self.camera.can_see(self.shield.rect.inflate(30, 30)):
             self.shield.draw(self.screen, self.camera)
-        self.player.draw(self.screen, self.camera)
+        if self.state != STATE_GAME_OVER:               # the robot is gone once the round is lost
+            self.player.draw(self.screen, self.camera)
         for drone in self.drones:                       # drones fly, so they go on top
             if self.camera.can_see(drone.rect.inflate(20, 80)):   # room for rotors and the "!"
                 drone.draw(self.screen, self.camera, self.text_font)
@@ -1331,33 +1340,33 @@ class Game:
         middle = SCREEN_WIDTH // 2
         self.screen.blit(self.overlay, (0, 0))
         self.player.draw(self.screen, self.camera)      # keep the robot bright in the middle
-        self.draw_text("ROBO RESCUE", self.title_font, PURPLE_LIGHT, (middle, 110))
-        self.draw_text("Battery Run", self.heading_font, BATTERY_YELLOW, (middle, 180))
+        self.draw_text("ROBO RESCUE", self.title_font, PURPLE_LIGHT, (middle, 120))
+        self.draw_text("Battery Run", self.heading_font, BATTERY_YELLOW, (middle, 205))
         if self.best_score > 0:
-            self.draw_text(f"Best score {self.best_score}", self.text_font, TEXT_GREY, (middle, 225))
-        self.draw_text("Collect batteries and dodge the security drones.", self.text_font, WHITE, (middle, 385))
-        self.draw_text("Grab a shield to smash them!", self.text_font, SHIELD_CYAN, (middle, 420))
-        self.draw_text("Arrows or WASD: move    Space: dash", self.text_font, TEXT_GREY, (middle, 460))
-        self.draw_text("P: pause    M: map    N: sound", self.text_font, TEXT_GREY, (middle, 490))
+            self.draw_text(f"Best score {self.best_score}", self.text_font, TEXT_GREY, (middle, 260))
+        self.draw_text("Collect batteries and dodge the security drones.", self.text_font, WHITE, (middle, 450))
+        self.draw_text("Grab a shield to smash them!", self.text_font, SHIELD_CYAN, (middle, 488))
+        self.draw_text("Arrows or WASD: move    Space: dash    P: pause    M: map    N: sound    F11: fullscreen",
+                       self.text_font, TEXT_GREY, (middle, 540))
         if pygame.time.get_ticks() // PROMPT_BLINK_PERIOD % 2 == 0:
-            self.draw_text("Press any key to start", self.heading_font, WHITE, (middle, 530))
+            self.draw_text("Press any key to start", self.heading_font, WHITE, (middle, 630))
 
     def draw_game_over(self):
         """Final score, best score of the session, level reached, and how to play again or exit."""
         middle = SCREEN_WIDTH // 2
         self.screen.blit(self.overlay, (0, 0))
-        self.draw_text("GAME OVER", self.title_font, DRONE_RED, (middle, 120))
-        self.draw_text(f"Score {self.score}", self.heading_font, WHITE, (middle, 225))
+        self.draw_text("GAME OVER", self.title_font, DRONE_RED, (middle, 130))
+        self.draw_text(f"Score {self.score}", self.heading_font, WHITE, (middle, 245))
         if self.new_best:
-            self.draw_text("New best score!", self.text_font, BATTERY_YELLOW, (middle, 285))
+            self.draw_text("New best score!", self.text_font, BATTERY_YELLOW, (middle, 305))
         else:
-            self.draw_text(f"Best {self.best_score}", self.text_font, TEXT_GREY, (middle, 285))
+            self.draw_text(f"Best {self.best_score}", self.text_font, TEXT_GREY, (middle, 305))
         minutes, seconds = divmod(int(self.time_survived), 60)
-        self.draw_text(f"Level {self.level}      Time {minutes}:{seconds:02d}", self.text_font, TEXT_GREY, (middle, 330))
+        self.draw_text(f"Level {self.level}      Time {minutes}:{seconds:02d}", self.text_font, TEXT_GREY, (middle, 365))
         self.draw_text(f"Batteries {self.batteries_collected}      Drones smashed {self.drones_destroyed}",
-                       self.text_font, TEXT_GREY, (middle, 368))
-        self.draw_text("R or Enter: play again", self.text_font, WHITE, (middle, 450))
-        self.draw_text("Esc or Q: exit", self.text_font, WHITE, (middle, 495))
+                       self.text_font, TEXT_GREY, (middle, 405))
+        self.draw_text("R or Enter: play again", self.text_font, WHITE, (middle, 540))
+        self.draw_text("Esc or Q: exit", self.text_font, WHITE, (middle, 590))
 
 
 # ---------------------------------------------------------------------------
