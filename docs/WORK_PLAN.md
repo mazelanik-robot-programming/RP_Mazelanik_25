@@ -1,6 +1,6 @@
 # Work Plan
 
-**Version:** v2.7 (2026-10-15) · **Deadline:** game working before class on **Friday 16 October 2026**
+**Version:** v2.8 (2026-10-15) · **Deadline:** game working before class on **Friday 16 October 2026**
 
 A step-by-step route from an empty `game.py` to the delivered project. Follow the steps in order
 and tick each box when it's done. The game design itself is in [GAME_PLAN.md](GAME_PLAN.md).
@@ -12,17 +12,18 @@ and tick each box when it's done. The game design itself is in [GAME_PLAN.md](GA
 | ✓ | Step | What you get | Branch | Session |
 |---|---|---|---|---|
 | ✓ | 0 | `Game` and `ROS` branches on GitHub | — | Wed 14 |
-| ☐ | 1 | A window with a working game loop | `Game` | Wed 14 |
-| ☐ | 2 | Purple robot that moves and faces its direction | `Game` | Wed 14 |
-| ☐ | 3 | Big map and a camera that follows the robot | `Game` | Wed 14 |
-| ☐ | 4 | Obstacles that block the robot | `Game` | Wed 14 |
-| ☐ | 5 | Welcome screen and game states | `Game` | Thu 15 |
-| ☐ | 6 | Drones, collisions and lives | `feature/drones` → PR | Thu 15 |
-| ☐ | 7 | Batteries, score and HUD | `Game` | Thu 15 |
-| ☐ | 8 | End screen: play again or exit | `Game` | Thu 15 |
-| ☐ | 9 | Levels and increasing difficulty | `feature/difficulty` → PR | Thu 15 |
-| ☐ | 10 | *(optional)* Pause, minimap, polish | `Game` | Thu 15 |
-| ☐ | 11 | `README.md` and `requirements.txt` | `Game` | Thu 15 |
+| ✓ | 1 | A window with a working game loop | `Game` | Wed 14 |
+| ✓ | 2 | Purple robot that moves and faces its direction | `Game` | Wed 14 |
+| ✓ | 3 | Big map and a camera that follows the robot | `Game` | Wed 14 |
+| ✓ | 4 | Obstacles that block the robot | `Game` | Wed 14 |
+| ✓ | 5 | Welcome screen and game states | `Game` | Thu 15 |
+| ✓ | 6 | Drones, collisions and lives | `feature/drones` → PR | Thu 15 |
+| ✓ | 7 | Batteries, score and HUD | `Game` | Thu 15 |
+| ✓ | 8 | End screen: play again or exit | `Game` | Thu 15 |
+| ✓ | 9 | Levels and increasing difficulty | `feature/difficulty` → PR | Thu 15 |
+| ✓ | 10 | *(optional)* Pause, minimap, polish | `Game` | Thu 15 |
+| ✓ | 10b | *(extra)* Dash, shield, sound, saved best score | `feature/difficulty` | Thu 15 |
+| ✓ | 11 | `README.md` and `requirements.txt` | `Game` | Thu 15 |
 | ☐ | 12 | Final test, merge into `main`, demo video, submission | `main` | Fri 16 (morning) |
 
 Steps 1–9, 11 and 12 are required. Step 10 is only if there's time.
@@ -262,6 +263,33 @@ into `Game`, exactly like in step 6 (`git push -u origin feature/difficulty`, PR
 
 ---
 
+## Step 10b — Extras *(done by the AI in a cloud session)*
+
+**Goal:** make the game as good as possible within the brief: a skill (dash), a power-up that turns
+the tables on the drones (and gives "destroy enemies" points, requirement 6), sound, and a best score
+that survives closing the game.
+
+**Prompt (as used):** *"i am ok iwth you doing commits, finish the game, stay within the specify
+requirements for the project cpecified in the pdf file, when you are done I'll test it and we can
+improve"* + *"additionaly try to make the game the best way you can"* — see logbook entry 017.
+
+**Test:**
+- [ ] Space dashes in the direction you're steering (a purple trail); the HUD bar empties and refills in 2.5 s
+- [ ] Dashing into a wall or obstacle stops at it, never goes through
+- [ ] After about 12 s a cyan shield appears (cyan arrow at the screen edge, cyan dot on the minimap)
+- [ ] With the shield: a bubble around the robot, "Shield N" in the HUD, drones flee; touching one smashes it (+25, sparks, shake) and no life is lost
+- [ ] The bubble blinks before it ends; afterwards drones hurt again
+- [ ] A smashed drone is replaced a few seconds later, far away
+- [ ] Sounds play for battery, dash, a drone spotting you, hit, shield, smash, level up and game over; N mutes them (the pause screen shows the setting)
+- [ ] Close and restart the game: the welcome screen shows your best score; the game over screen shows time, batteries and drones smashed
+
+**Commits:** `feat: add dash on Space with cooldown meter in the HUD`,
+`feat: add shield power-up that lets the robot destroy drones`,
+`feat: add generated sound effects and N to mute`,
+`feat: save the best score between sessions and show round stats`
+
+---
+
 ## Step 11 — README and requirements
 
 **Goal:** a README that lets another developer install, run and play the game (brief item F).
@@ -309,3 +337,4 @@ screenshot (Win + Shift + S) and save it over `docs/screenshot.png`.
 | v2.5 | 2026-10-15 | Step 9 tests: level banner and the 15-drone limit. |
 | v2.6 | 2026-10-15 | Step 10 tests: Esc as a second pause key, pause on focus loss, minimap toggle and frame, hit flash. |
 | v2.7 | 2026-10-15 | Step 11: the AI generates the first screenshot; the student can replace it. |
+| v2.8 | 2026-10-15 | Steps 1–11 ticked. New step 10b (extras: dash, shield, sound, saved best score) with its tests. |

@@ -7,15 +7,14 @@ robot across a map bigger than the screen.
 
 Run it with:  python game.py
 
-Work in progress, built step by step (see docs/WORK_PLAN.md): so far the window,
-the game loop, the purple robot you drive with the arrow keys or WASD, and the big
-factory floor with machines, crates, conveyors and pillars in the way, a camera
-that follows the robot, the welcome / playing / game over screens, security
-drones that patrol, chase the robot when they spot it, and search where they lost it,
-batteries to collect, the score and the HUD with an arrow to the nearest battery,
-a game over screen with the final score, the best score and the level, levels
-(every 50 points the drones get faster and one more joins), pause (P or Esc), a
-minimap (M) and a red flash when the robot is hit.
+Features: a purple robot driven with the arrow keys or WASD, with a dash on Space;
+a factory map bigger than the screen with machines, crates, conveyors and pillars
+in the way and a camera that follows the robot; security drones that patrol, chase
+the robot when they spot it and search where they lost it; batteries to collect; a
+shield power-up that makes the drones flee and lets the robot smash them; levels
+(every 50 points the drones get faster and one more joins); a HUD, minimap, pause,
+generated sound effects, and a best score saved between sessions.
+The step-by-step build is in docs/WORK_PLAN.md and docs/LOGBOOK.md.
 """
 
 import array

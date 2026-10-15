@@ -1,6 +1,6 @@
 # Game Plan — *Robo Rescue: Battery Run*
 
-**Version:** v4.4 (2026-10-15) · **Status:** concept agreed; code plan ready; movement scheme to be confirmed
+**Version:** v5 (2026-10-15) · **Status:** game complete; extras added (dash, shield, sound, saved best score)
 
 This document describes **what** the game is. **How and when** it gets built, step by step,
 is in [WORK_PLAN.md](WORK_PLAN.md).
@@ -59,6 +59,8 @@ added later as an optional second control mode.
 | **Drones** | Red quad-rotor drones. They start spread over the map, never close to the robot. Each one has three behaviours: **patrol** — fly straight and bounce off walls and obstacles; **chase** — when the robot is within 350 px and no obstacle blocks the view, fly straight at it (a yellow "!" appears); **search** — when the robot gets away (more than 500 px, or hidden behind an obstacle), fly to where it was last seen and look around for 3 s (a white "?"), then patrol again. Chasing drones are slower than the robot, so you can outrun them. Touching one costs a life, and that drone backs off and ignores the robot for 2 s. |
 | **Lives** | 3. After a hit the robot blinks and is invincible for 1.5 s, so one collision can't take several lives. |
 | **Survival bonus** | **+1** point per second survived. |
+| **Dash** | Space: a burst at 2.6 × the robot's speed for 0.18 s, then 2.5 s to recharge (a bar in the HUD). It goes where the keys point, or where the robot last moved. |
+| **Shield** | A cyan power-up; at most one on the map, appearing 12 s after the last one was used up. Picking it up gives **6 s** of shield (a bubble that blinks when it's about to end, and "Shield N" in the HUD): drones can't hurt the robot, drones that see it **flee**, and any drone it touches is **destroyed for +25** (sparks, screen shake). A destroyed drone is replaced 4 s later, far from the robot. |
 | **Levels** | Every 50 points (level = 1 + score ÷ 50): all drones speed up by 10 % and a new drone joins (up to 15), and "Level N" flashes on screen. Drone speeds never go above 95 % of the robot's speed (247 px/s): the chase speed reaches it at level 5, the patrol speed at level 8, so escaping stays possible. |
 
 ## 5. Controls
@@ -67,8 +69,10 @@ added later as an optional second control mode.
 |---|---|
 | Arrow keys / WASD | Move |
 | Any key | Start (welcome screen) |
+| Space | Dash |
 | P / Esc | Pause / resume (the game also pauses when its window loses focus) |
 | M | Minimap on / off |
+| N | Sound on / off |
 | R / Enter | Play again (end screen) |
 | Esc / Q | Exit (end screen) |
 
@@ -82,20 +86,20 @@ WELCOME ──any key──▶ PLAYING ──lives = 0──▶ GAME_OVER ──
                       PAUSED
 ```
 
-- **WELCOME:** title, short instructions, blinking "Press any key to start".
+- **WELCOME:** title, the saved best score, short instructions and controls, blinking "Press any key to start".
 - **PLAYING:** scrolling map with the HUD.
 - **PAUSED:** the game is frozen with a "PAUSED" overlay over the dimmed map and HUD; P or Esc resumes.
-- **GAME_OVER:** final score, best score of this session (a yellow "New best score!" when you beat it), level reached, and the "R or Enter — play again / Esc or Q — exit" options.
+- **GAME_OVER:** final score, best score (saved in `best_score.txt`; a yellow "New best score!" when you beat it), level, time survived, batteries collected and drones smashed, and the "R or Enter — play again / Esc or Q — exit" options.
 
 ## 7. Requirements mapping
 
 | # | Requirement | How *Battery Run* meets it |
 |---|---|---|
 | 2 | Welcome screen | WELCOME state waits for any key |
-| 3 | Player control | Arrow keys / WASD in 8 directions |
+| 3 | Player control | Arrow keys / WASD in 8 directions, Space to dash |
 | 4 | Obstacles / enemies | Solid obstacles to steer around; drones move on their own — patrol, chase the robot when they see it, search where they lost it |
 | 5 | Collisions | Drone hit costs a life; 0 lives ends the game |
-| 6 | Score system | +10 per battery, +1 per second survived |
+| 6 | Score system | +10 per battery, +25 per drone destroyed with the shield, +1 per second survived |
 | 7 | Current score | HUD shows score, lives and level |
 | 8 | End game screen | Final score, best score and level + play again (R / Enter) or exit (Esc / Q) |
 | 9 | Increasing difficulty | Faster and more drones per level; `pygame.time.Clock` at 60 FPS |
@@ -258,15 +262,16 @@ pygame.display.flip()
 | 8 | `end_round()` (best score and "new best"), the full `draw_game_over()` (score, best score, level, options); the score is frozen on the frame the last life is lost |
 | 9 | `update_level()`: every drone gets `set_level()` (10 % faster per level, capped at `DRONE_MAX_SPEED`), one more drone per level up to 15, `draw_level_banner()`; drones store a unit `direction` instead of a `velocity`, so a speed change applies at once |
 | 10 | `STATE_PAUSED` (P / Esc, and when the window loses focus), `build_minimap()` + `draw_minimap()` (M toggles), red hit flash, controls line on the welcome screen |
+| 10b | `Player.dash()` and the HUD dash meter; `ShieldPickup`, `update_shield()`, `destroy_drone()`, the drone `DRONE_FLEE` state, sparks and screen shake; `Sounds` with `synthesize()` (sound effects generated at start-up, N mutes); `load_best_score()` / `save_best_score()` and round statistics |
 
 All drawing uses pygame shapes and the default font, so there are no asset files.
 
 ## 9. Stretch goals (only if time allows)
 
 - Tank-control mode as an alternative control scheme.
-- Sound effects with `pygame.mixer` (generated tones, no files).
-- High score saved to a file between sessions.
-- Shield power-up: a few seconds of invincibility.
+- ~~Sound effects with `pygame.mixer` (generated tones, no files).~~ Done in v5.
+- ~~High score saved to a file between sessions.~~ Done in v5.
+- ~~Shield power-up: a few seconds of invincibility.~~ Done in v5, and it also lets the robot destroy drones.
 
 ## Change log
 
@@ -284,3 +289,4 @@ All drawing uses pygame shapes and the default font, so there are no asset files
 | v4.2 | 2026-10-15 | Step 8 details: `end_round()` updates the session best score and the "New best score!" flag (not shown on the first round); the score stops changing on the frame the last life is lost. |
 | v4.3 | 2026-10-15 | Step 9 details: both drone speeds capped at 95 % of the robot's (not only the chase speed), at most 15 drones, a "Level N" banner; `Drone` keeps a unit `direction` and per-level `patrol_speed` / `chase_speed`. |
 | v4.4 | 2026-10-15 | Step 10 details: pause with P or Esc (Esc used to do nothing during play) and automatic pause when the window loses focus; minimap with M to hide it; red flash on a hit. |
+| v5 | 2026-10-15 | Extras (student's request to finish the game and make it as good as possible): dash on Space, shield power-up that makes drones flee and lets the robot destroy them (+25), generated sound effects with N to mute, sparks and screen shake, best score saved to `best_score.txt`, round statistics on the game over screen. |

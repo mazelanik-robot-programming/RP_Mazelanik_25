@@ -793,3 +793,83 @@ design improvements where the AI has ideas.
 **Files changed:** `README.md`, `requirements.txt`, `docs/screenshot.png`, `docs/WORK_PLAN.md`, `docs/LOGBOOK.md`
 
 **Suggested commit:** `docs: add README and requirements.txt`
+
+**Git actions:** committed by the AI in the cloud session (see Entry 017): `685f2a2` "docs: add README and requirements.txt".
+
+---
+
+## Entry 017 — 2026-10-15 — Finishing the game: dash, shield, sound, saved best score
+
+**Prompts (verbatim):**
+> explain more clearly, i cant do commits since you operate in the cloud not on my folder right?
+
+> i am ok iwth you doing commits, finish the game, stay within the specify requirements for the project cpecified in the pdf file,  when you are done I'll test it and we can improve
+
+> additionaly try to make the game the best way you can
+
+**Intent:** Since this session runs in the cloud on its own copy of the repository, let the AI make
+the commits; finish the game within the brief and make it as good as possible, for the student to
+test afterwards.
+
+**What the AI did:**
+- Explained that the cloud session works on its own clone: the student's local folder doesn't see
+  its changes. This clone has no GitHub remote and the session has no access to the repository, so
+  the AI commits locally and hands over a **Git bundle** that the student pulls from, then pushes.
+- Re-read the brief (`materials/DELIVERABLE.GAME_AI_PR.pdf`). Requirements 2–11 were already met
+  after step 10, so the extras were chosen to deepen them without changing anything the brief asks for.
+- Committed step 11 (README, requirements, screenshot), then added four features, one commit each,
+  `game.py` runnable after every one:
+  1. **Dash (Space):** 2.6 × speed for 0.18 s, 2.5 s cooldown shown as a bar in the HUD, purple
+     afterimage trail. The headless test caught a bug in the first version: back-to-back dashes
+     ignored the held keys. Fixed, so a dash always goes where you're steering.
+  2. **Shield power-up:** a cyan pickup appears 12 s after the last shield ended (edge arrow and
+     minimap dot). For 6 s the robot can't be hurt, drones that see it flee (new `DRONE_FLEE`
+     state), and touching one destroys it for **+25**, with sparks and a screen shake. The drone is
+     replaced 4 s later far from the robot, so the level's drone count stays the same.
+  3. **Sound effects** synthesized at start-up from a table of notes (no sound files): battery,
+     dash, "spotted" alert (rate-limited), hit, shield, smash, level up, game over. N mutes; the
+     pause screen shows the setting. Without a sound device the game runs silently.
+  4. **Best score saved** in `best_score.txt` next to `game.py` (git-ignored), shown on the welcome
+     screen; the game over screen adds time survived, batteries collected and drones smashed.
+- Tested headlessly (`SDL_VIDEODRIVER=dummy`) with scripts outside the repo:
+  - dash distance, cooldown, and 600 chained dashes into walls at the longest time step (never
+    inside an obstacle or out of the map);
+  - shield spawn rules, pickup, fleeing, smashing (+25, no life lost), respawn, expiry, and the
+    15-drone limit including drones waiting to respawn;
+  - sounds with mono, stereo and no audio device; mute in play and pause;
+  - best score saving and loading, a corrupt file, and a read-only location;
+  - a 30 000-frame random-play fuzz over 54 rounds: robot and drones always inside the map and
+    outside obstacles, always 5 batteries, at most 15 drones.
+  Screenshots of the welcome, pause and game over screens were checked for layout, and
+  `docs/screenshot.png` was regenerated to show the shield and the dash.
+- Updated `README.md` (new mechanics and keys, an assignment requirements table), the `game.py`
+  docstring, `docs/GAME_PLAN.md` (v5), `docs/WORK_PLAN.md` (v2.8, new step 10b with tests, steps
+  1–11 ticked), `docs/GUIDELINES.md` (v1.2, cloud-session exception, checklist ticks), and
+  `CLAUDE.md` rule 1 (the same exception).
+
+**Decisions:**
+- **Dash on Space**: the brief names the spacebar, and a skill makes escaping depend on timing
+  rather than just holding a direction.
+- **Shield that destroys drones**: requirement 6 lists "destroying enemies". It also turns the
+  tables for a few seconds (drones flee and you hunt them with the dash), which gives the game
+  a rhythm without making it easier overall: smashed drones come back.
+- **Generated sounds instead of files**: no assets to install or license, and the game still runs
+  right after `pip install pygame`.
+- **Best score in a git-ignored file next to `game.py`**: it survives closing the game but never
+  ends up in a commit; any read or write error just falls back to 0.
+- **The levels are unchanged** (10 % faster drones, one more per level, speed capped below the
+  robot's): they already meet requirement 9 and were tested in step 9.
+- **The AI commits, but never pushes or merges**: the student allowed commits, and the session
+  has no access to GitHub anyway.
+- Not tested: playing with a real keyboard and listening to the sounds. The student does that next.
+
+**Files changed:** `game.py`, `.gitignore`, `README.md`, `docs/screenshot.png`, `CLAUDE.md`,
+`docs/GAME_PLAN.md`, `docs/WORK_PLAN.md`, `docs/GUIDELINES.md`, `docs/LOGBOOK.md`
+
+**Commits (by the AI, in the cloud session):** `feat: add dash on Space with cooldown meter in the HUD`,
+`feat: add shield power-up that lets the robot destroy drones`, `feat: add generated sound effects
+and N to mute`, `feat: save the best score between sessions and show round stats`,
+`docs: update README and plans for the finished game`
+
+**Git actions (student):** pull the bundle into the local repository, push `feature/difficulty`,
+and merge it into `Game` with a Pull Request.

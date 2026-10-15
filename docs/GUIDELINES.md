@@ -1,6 +1,6 @@
 # Project Guidelines
 
-**Version:** v1.1 (2026-10-14) · **Status:** active
+**Version:** v1.2 (2026-10-15) · **Status:** active
 
 This document describes *how* the project is built: the goal, the workflow between the
 student and the AI agent, the repository and branch structure, and the timeline.
@@ -28,27 +28,27 @@ Assignment brief: [`materials/DELIVERABLE.GAME_AI_PR.pdf`](../materials/DELIVERA
 | Item | Requirement | Status |
 |---|---|---|
 | A | Repository named `RP_Surname1_Surname2_Surname3_25` — working solo, so `RP_Mazelanik_25` (confirm with the professor) | ☐ |
-| B | Branches `Game` and `ROS` exist (plus `main`) | ☐ |
-| C | `game.py` is inside the `Game` branch | ☐ |
+| B | Branches `Game` and `ROS` exist (plus `main`) | ✓ |
+| C | `game.py` is inside the `Game` branch | ✓ |
 | D | Repository shared with teammates and with the professor (`sdie@ing.uc3m.es`) | ☐ |
 | E | Group registered in Aula Global | ☐ |
-| F | `README.md` with game overview + how to install, run and play | ☐ |
+| F | `README.md` with game overview + how to install, run and play | ✓ |
 | G | Short demo video (`.mp4`) uploaded to Aula Global | ☐ |
 
 ### Game features (section 02 of the brief)
 
 | # | Feature | Requirement | Status |
 |---|---|---|---|
-| 2 | Welcome screen | Start message that waits for a key press | ☐ |
-| 3 | Player control | Keyboard movement (arrows, space, …) | ☐ |
-| 4 | Obstacles / enemies | Can move automatically; player avoids or interacts | ☐ |
-| 5 | Collisions | Lose the game, lose points/lives, or end the game | ☐ |
-| 6 | Score system | Score rises for passing obstacles, destroying enemies or collecting items | ☐ |
-| 7 | Current score | Score visible on screen during play | ☐ |
-| 8 | End game screen | Final score + options to play again or exit | ☐ |
-| 9 | Increasing difficulty | Faster enemies / more obstacles / less space; clock for smooth FPS | ☐ |
-| 10 | Purple player | Player drawn as a purple shape | ☐ |
-| 11 | Screen size | One consistent, defined screen size | ☐ |
+| 2 | Welcome screen | Start message that waits for a key press | ✓ |
+| 3 | Player control | Keyboard movement (arrows, space, …) | ✓ |
+| 4 | Obstacles / enemies | Can move automatically; player avoids or interacts | ✓ |
+| 5 | Collisions | Lose the game, lose points/lives, or end the game | ✓ |
+| 6 | Score system | Score rises for passing obstacles, destroying enemies or collecting items | ✓ |
+| 7 | Current score | Score visible on screen during play | ✓ |
+| 8 | End game screen | Final score + options to play again or exit | ✓ |
+| 9 | Increasing difficulty | Faster enemies / more obstacles / less space; clock for smooth FPS | ✓ |
+| 10 | Purple player | Player drawn as a purple shape | ✓ |
+| 11 | Screen size | One consistent, defined screen size | ✓ |
 
 ---
 
@@ -58,6 +58,13 @@ Assignment brief: [`materials/DELIVERABLE.GAME_AI_PR.pdf`](../materials/DELIVERA
 |---|---|
 | **Student** (Jakub) | All Git and GitHub work — init, branches, commits, pushes, merges, pull requests, sharing. Writes the prompts, makes design decisions, runs and tests the game, records the demo video. |
 | **AI agent** (Claude Code) | Writes and edits code and documentation, explains what it did, keeps the logbook up to date, and *suggests* commit messages and Git commands — but never runs Git commands that change the repository. |
+
+**Exception — cloud sessions (from v1.2).** When the AI runs in a cloud session (Claude Code on
+the web), it works on its own copy of the repository, not on the student's folder, so the student
+can't commit its changes directly. In that case, and only when the student explicitly allows it in
+that session, the AI makes the commits itself (one per feature, with the usual messages) and hands
+the student a Git bundle file. The student pulls the commits from it into their local repository
+and does all pushing, branching, Pull Requests and merging as before.
 
 The standing instructions for the AI agent are in [`CLAUDE.md`](../CLAUDE.md), so every new AI
 session follows the same rules.
@@ -200,3 +207,4 @@ High-level phases; the detailed steps are in [WORK_PLAN.md](WORK_PLAN.md).
 |---|---|---|
 | v1 | 2026-10-14 | Initial version: goal, checklist, roles, layout, branching, workflow, roadmap. |
 | v1.1 | 2026-10-14 | Solo project (`RP_Mazelanik_25`), `ROS` never merged, links to GAME_PLAN.md and WORK_PLAN.md. |
+| v1.2 | 2026-10-15 | Cloud-session exception: with the student's explicit permission the AI commits locally and delivers the commits as a Git bundle; pushing and merging stay with the student. Checklist items B and F ticked. |
