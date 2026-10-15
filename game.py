@@ -571,7 +571,7 @@ CONVEYORS = [
     (3180, 2020, 360, BELT_WIDTH, "right"),
 ]
 BELT_DIRECTIONS = {"right": (1, 0), "left": (-1, 0), "down": (0, 1), "up": (0, -1)}
-PRESS_BELTS = [0, 2, 4, 6, 7, 8]  # the belts (indexes into CONVEYORS) that have a press across the middle
+PRESS_BELTS = [1, 2, 4, 6, 7, 8]  # belts (indexes into CONVEYORS) with a press; its housings keep 90+ px from everything
 
 # Centres of the steam vents
 STEAM_VENTS = [(220, 2640), (3740, 1200), (1420, 300), (1940, 840), (440, 1580), (1540, 1680), (2480, 540), (2540, 1180)]
