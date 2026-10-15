@@ -702,3 +702,61 @@ get 10 % faster (chase speed capped at 95 % of the robot's) and one more drone j
 **Files changed:** `game.py`, `docs/GAME_PLAN.md`, `docs/WORK_PLAN.md`, `docs/LOGBOOK.md`
 
 **Suggested commit:** `feat: add levels and increasing difficulty`
+
+**Git actions (student):** `ecc2cc6` "feat: add difficulty levels" on `feature/difficulty`, pushed. The
+Pull Request into `Game` was not created yet at the time of the next prompt (see Entry 015).
+
+---
+
+## Entry 015 — 2026-10-15 — Step 10: pause, minimap and hit flash
+
+**Prompt (verbatim):**
+> ok, check the state an dproceed
+
+**Intent:** Check where the project stands and continue with the next step of the work plan:
+step 10 (optional polish) — pause, a minimap and small visual touches.
+
+**What the AI did:**
+- Checked the state (read-only, including `git ls-remote` and `gh pr list`): on `feature/difficulty`,
+  step 9 committed and pushed (`ecc2cc6`), but no Pull Request yet, so `Game` on GitHub is still at
+  step 8. Creating and merging the PR is the student's job (CLAUDE.md rule 1), so the AI didn't do it
+  in the browser. Instead it continued with step 10 in the working tree, which doesn't touch the
+  pushed branch, and gave the student a Git sequence that merges the PR and carries the new work
+  onto `Game` (see below).
+- Added to `game.py`:
+  - `STATE_PAUSED`: P or Esc pauses and resumes; the game also pauses by itself when the window loses
+    focus (`WINDOWFOCUSLOST`); the pause screen shows the dimmed map and HUD with "PAUSED";
+  - `build_minimap()` (floor, walls and obstacles drawn once at 1/16 scale) and `draw_minimap()`
+    (bottom-right: battery, drone and robot dots, and a white frame for the camera view); M hides it;
+  - a red flash over the map for 0.3 s when a drone hits the robot;
+  - the welcome screen's controls line now reads "Arrow keys or WASD: move  P: pause  M: map".
+- Tested with a script outside the repo (32 checks, all passed). The main ones:
+  - **pause:** P and Esc both pause; while paused nothing moves or counts (robot, drones, score,
+    timers, camera); other keys do nothing; resuming doesn't cause a jump; focus loss pauses only
+    during play; Esc still exits from the game over screen; closing the window while paused quits;
+  - **minimap:** 150 × 112; dots for the robot, a battery and a drone, the obstacles and the view
+    frame all at the right pixels; M toggles it and the choice is kept for the next round; it isn't
+    shown on the welcome screen;
+  - **hit flash:** it tints the screen red, then fades;
+  - **fuzz:** 15 000 frames with pausing and minimap toggling; about 0.5 ms per frame with 15 drones.
+  All earlier step tests still pass, apart from the known expected differences. Looking at the
+  screenshots showed the minimap was a bit see-through (a pillar behind it showed through), so it was
+  made more solid (alpha 200 → 230).
+- Noticed that Git Bash's `sed -i` had turned `game.py`'s line endings from CRLF to LF; converted it
+  back, so the diff only shows real changes.
+- Updated `docs/GAME_PLAN.md` to v4.4 and `docs/WORK_PLAN.md` to v2.6.
+
+**Decisions:**
+- **Did step 10 although it's optional** — it's quick, and pause and the minimap make the game much
+  easier to play and to record for the demo video. The README (step 11) then describes the final controls.
+- **Esc pauses as well as P** — most players press Esc first; it's safe now, because it no longer ends the round.
+- **Pause automatically when the window loses focus** — clicking another window (or starting the
+  screen recorder for the demo) won't lose lives in the background.
+- **Minimap in the bottom-right, drawn under the battery arrow** — the arrow stays visible on top
+  when both are in that corner.
+- **Red hit flash** as the "small visual touch" — makes a hit impossible to miss, together with the blink.
+- Not tested: playing with real key presses — the student does that.
+
+**Files changed:** `game.py`, `docs/GAME_PLAN.md`, `docs/WORK_PLAN.md`, `docs/LOGBOOK.md`
+
+**Suggested commit:** `feat: add pause, minimap and visual polish`

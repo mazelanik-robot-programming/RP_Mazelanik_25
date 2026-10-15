@@ -13,8 +13,9 @@ factory floor with machines, crates, conveyors and pillars in the way, a camera
 that follows the robot, the welcome / playing / game over screens, security
 drones that patrol, chase the robot when they spot it, and search where they lost it,
 batteries to collect, the score and the HUD with an arrow to the nearest battery,
-a game over screen with the final score, the best score and the level, and levels:
-every 50 points the drones get faster and one more joins.
+a game over screen with the final score, the best score and the level, levels
+(every 50 points the drones get faster and one more joins), pause (P or Esc), a
+minimap (M) and a red flash when the robot is hit.
 """
 
 import math
@@ -38,6 +39,7 @@ TITLE = "Robo Rescue: Battery Run"
 STATE_WELCOME = "welcome"
 STATE_PLAYING = "playing"
 STATE_GAME_OVER = "game over"
+STATE_PAUSED = "paused"
 
 # Text and screens
 TITLE_FONT_SIZE = 110
@@ -141,6 +143,13 @@ LEVEL_SPEED_FACTOR = 1.10        # drones get 10% faster each level...
 DRONE_MAX_SPEED = 0.95 * PLAYER_SPEED   # ...but never faster than this, so you can still escape
 DRONE_MAX_COUNT = 15             # one drone joins per level, up to this many
 LEVEL_BANNER_TIME = 1.5          # seconds the "Level N" message shows after a level up
+
+# Minimap and hit flash
+MINIMAP_SCALE = 1 / 16           # the 2400 x 1800 map becomes a 150 x 112 picture
+MINIMAP_MARGIN = 10              # distance from the bottom-right corner of the screen
+MINIMAP_ALPHA = 230              # how solid the minimap is (0-255)
+HIT_FLASH_TIME = 0.3             # seconds the screen flashes red after a hit
+HIT_FLASH_ALPHA = 110            # how strong the red flash starts (0-255)
 
 
 # ---------------------------------------------------------------------------
@@ -440,6 +449,19 @@ class Obstacle:
         pygame.draw.rect(surface, PILLAR_GREY, rect.inflate(-16, -16))
 
 
+def build_minimap(obstacles):
+    """The parts of the minimap that never change: floor, walls and obstacles, shrunk by MINIMAP_SCALE."""
+    minimap = pygame.Surface((round(WORLD_WIDTH * MINIMAP_SCALE), round(WORLD_HEIGHT * MINIMAP_SCALE)))
+    minimap.fill(FLOOR)
+    pygame.draw.rect(minimap, HAZARD_YELLOW, minimap.get_rect(), max(1, round(WALL_THICKNESS * MINIMAP_SCALE)))
+    for obstacle in obstacles:
+        r = obstacle.rect
+        pygame.draw.rect(minimap, MACHINE_GREY, (round(r.x * MINIMAP_SCALE), round(r.y * MINIMAP_SCALE),
+                                                 max(1, round(r.width * MINIMAP_SCALE)),
+                                                 max(1, round(r.height * MINIMAP_SCALE))))
+    return minimap
+
+
 # ---------------------------------------------------------------------------
 # Player
 # ---------------------------------------------------------------------------
@@ -696,6 +718,8 @@ class Game:
         self.hud_bar = pygame.Surface((SCREEN_WIDTH, HUD_HEIGHT))      # dark strip behind the HUD
         self.hud_bar.fill(BLACK)
         self.hud_bar.set_alpha(HUD_ALPHA)
+        self.red_flash = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))  # shown for a moment after a hit
+        self.red_flash.fill(DRONE_RED)
 
         self.floor = build_floor().convert()   # convert() makes copying it to the screen fast
 
@@ -707,6 +731,9 @@ class Game:
 
         self.best_score = 0              # best of this session; kept between rounds (not in reset)
         self.new_best = False            # did the last round beat the previous best?
+        self.minimap = build_minimap(self.obstacles).convert()   # the static part, drawn once
+        self.minimap.set_alpha(MINIMAP_ALPHA)
+        self.show_minimap = True         # M switches it on and off (kept between rounds)
         self.reset()
         self.state = STATE_WELCOME
 
@@ -715,6 +742,7 @@ class Game:
         self.score = 0
         self.level = 1                   # set before the drones: new drones fly at the level's speed
         self.level_banner_timer = 0.0    # > 0 while "Level N" is shown after a level up
+        self.hit_flash_timer = 0.0       # > 0 while the screen flashes red after a hit
         self.survival_timer = 0.0        # seconds survived since the last survival point
         self.popups = []                 # floating "+10" texts: [world position, seconds left]
         self.player = Player(WORLD_WIDTH / 2, WORLD_HEIGHT / 2)
@@ -757,9 +785,19 @@ class Game:
         """React to a single event. What a key press means depends on the current state."""
         if event.type == pygame.QUIT:
             self.running = False
+        elif event.type == pygame.WINDOWFOCUSLOST and self.state == STATE_PLAYING:
+            self.state = STATE_PAUSED                           # clicked another window: pause
         elif event.type == pygame.KEYDOWN:
             if self.state == STATE_WELCOME:
                 self.state = STATE_PLAYING                      # any key starts the game
+            elif self.state == STATE_PLAYING:
+                if event.key in (pygame.K_p, pygame.K_ESCAPE):
+                    self.state = STATE_PAUSED
+                elif event.key == pygame.K_m:
+                    self.show_minimap = not self.show_minimap
+            elif self.state == STATE_PAUSED:
+                if event.key in (pygame.K_p, pygame.K_ESCAPE):
+                    self.state = STATE_PLAYING
             elif self.state == STATE_GAME_OVER:
                 if event.key in (pygame.K_r, pygame.K_RETURN, pygame.K_KP_ENTER):
                     self.reset()
@@ -788,6 +826,7 @@ class Game:
         self.update_level()
 
         self.level_banner_timer = max(0.0, self.level_banner_timer - dt)
+        self.hit_flash_timer = max(0.0, self.hit_flash_timer - dt)
         for popup in self.popups:
             popup[1] -= dt
         self.popups = [popup for popup in self.popups if popup[1] > 0]
@@ -820,6 +859,7 @@ class Game:
         for drone in self.drones:
             if drone.touches(self.player.rect) and self.player.hit():
                 drone.back_off(self.player.pos)
+                self.hit_flash_timer = HIT_FLASH_TIME
                 if self.player.lives == 0:
                     self.end_round()
                 return                                  # at most one hit per frame
@@ -835,13 +875,51 @@ class Game:
         self.draw_world()
         if self.state == STATE_WELCOME:
             self.draw_welcome()
-        elif self.state == STATE_PLAYING:
+        elif self.state in (STATE_PLAYING, STATE_PAUSED):
+            self.draw_hit_flash()
+            self.draw_minimap()
             self.draw_battery_arrow()
             self.draw_hud()
             self.draw_level_banner()
+            if self.state == STATE_PAUSED:
+                self.draw_pause()
         elif self.state == STATE_GAME_OVER:
             self.draw_game_over()
         pygame.display.flip()
+
+    def draw_hit_flash(self):
+        """Right after a hit, the whole screen flashes red and fades back."""
+        if self.hit_flash_timer > 0:
+            self.red_flash.set_alpha(round(HIT_FLASH_ALPHA * self.hit_flash_timer / HIT_FLASH_TIME))
+            self.screen.blit(self.red_flash, (0, 0))
+
+    def draw_minimap(self):
+        """The whole map, small, in the bottom-right corner: obstacles, batteries, drones,
+        the robot, and a white frame showing the part of the map on screen."""
+        if not self.show_minimap:
+            return
+        area = self.minimap.get_rect(bottomright=(SCREEN_WIDTH - MINIMAP_MARGIN, SCREEN_HEIGHT - MINIMAP_MARGIN))
+        self.screen.blit(self.minimap, area)
+
+        def to_minimap(position):
+            return (area.x + position[0] * MINIMAP_SCALE, area.y + position[1] * MINIMAP_SCALE)
+
+        view = self.camera.view
+        frame = pygame.Rect(to_minimap(view.topleft), (view.width * MINIMAP_SCALE, view.height * MINIMAP_SCALE))
+        pygame.draw.rect(self.screen, WHITE, frame, 1)
+        for battery in self.batteries:
+            pygame.draw.circle(self.screen, BATTERY_YELLOW, to_minimap(battery.pos), 2)
+        for drone in self.drones:
+            pygame.draw.circle(self.screen, DRONE_RED, to_minimap(drone.pos), 2)
+        pygame.draw.circle(self.screen, PURPLE_LIGHT, to_minimap(self.player.pos), 3)
+        pygame.draw.rect(self.screen, TEXT_GREY, area, 1)
+
+    def draw_pause(self):
+        """The game is frozen behind a dimmed overlay until P or Esc is pressed again."""
+        middle = SCREEN_WIDTH // 2
+        self.screen.blit(self.overlay, (0, 0))
+        self.draw_text("PAUSED", self.title_font, WHITE, (middle, 250))
+        self.draw_text("P or Esc: resume", self.text_font, TEXT_GREY, (middle, 340))
 
     def draw_world(self):
         """Map layer: copy the part of the floor the camera sees, then draw things on top of it."""
@@ -932,7 +1010,7 @@ class Game:
         self.draw_text("ROBO RESCUE", self.title_font, PURPLE_LIGHT, (middle, 110))
         self.draw_text("Battery Run", self.heading_font, BATTERY_YELLOW, (middle, 180))
         self.draw_text("Collect batteries and dodge the security drones.", self.text_font, WHITE, (middle, 400))
-        self.draw_text("Arrow keys or WASD to move", self.text_font, TEXT_GREY, (middle, 445))
+        self.draw_text("Arrow keys or WASD: move    P: pause    M: map", self.text_font, TEXT_GREY, (middle, 445))
         if pygame.time.get_ticks() // PROMPT_BLINK_PERIOD % 2 == 0:
             self.draw_text("Press any key to start", self.heading_font, WHITE, (middle, 530))
 

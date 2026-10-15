@@ -1,6 +1,6 @@
 # Work Plan
 
-**Version:** v2.5 (2026-10-15) · **Deadline:** game working before class on **Friday 16 October 2026**
+**Version:** v2.6 (2026-10-15) · **Deadline:** game working before class on **Friday 16 October 2026**
 
 A step-by-step route from an empty `game.py` to the delivered project. Follow the steps in order
 and tick each box when it's done. The game design itself is in [GAME_PLAN.md](GAME_PLAN.md).
@@ -253,8 +253,10 @@ into `Game`, exactly like in step 6 (`git push -u origin feature/difficulty`, PR
 **Prompt:** *"Step 10: add pause with P, a minimap in the corner, and small visual touches."*
 
 **Test:**
-- [ ] P pauses and resumes; nothing moves while paused
-- [ ] The minimap shows the obstacles, robot, batteries and drones in the right places
+- [ ] P (or Esc) pauses and resumes; nothing moves and the score doesn't count while paused
+- [ ] Clicking another window while playing pauses the game
+- [ ] The minimap (bottom-right) shows the obstacles, robot, batteries and drones in the right places, and a white frame for what's on screen; M hides and shows it
+- [ ] The screen flashes red briefly when a drone hits the robot
 
 **Commit:** `feat: add pause, minimap and visual polish`
 
@@ -305,3 +307,4 @@ so it can include it in the README.
 | v2.3 | 2026-10-15 | Step 7 tests: "+10" popup, HUD layout with empty life slots, arrow hides when a battery is visible. |
 | v2.4 | 2026-10-15 | Step 8 test for the best score and the "New best score!" message. |
 | v2.5 | 2026-10-15 | Step 9 tests: level banner and the 15-drone limit. |
+| v2.6 | 2026-10-15 | Step 10 tests: Esc as a second pause key, pause on focus loss, minimap toggle and frame, hit flash. |

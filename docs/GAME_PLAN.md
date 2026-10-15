@@ -1,6 +1,6 @@
 # Game Plan — *Robo Rescue: Battery Run*
 
-**Version:** v4.3 (2026-10-15) · **Status:** concept agreed; code plan ready; movement scheme to be confirmed
+**Version:** v4.4 (2026-10-15) · **Status:** concept agreed; code plan ready; movement scheme to be confirmed
 
 This document describes **what** the game is. **How and when** it gets built, step by step,
 is in [WORK_PLAN.md](WORK_PLAN.md).
@@ -30,7 +30,7 @@ life, and after three hits it's game over.
 | **Obstacles** | 24 solid factory objects in a fixed, hand-designed layout: **machines** (large grey blocks with blinking panel lights), **crate stacks** (brown squares), **conveyor belts** (long striped strips) and **pillars** (small concrete squares). They block both the robot and the drones. Details in [section 8.3](#83-obstacles). |
 | **Camera** | Follows the robot **smoothly**: each frame it moves part of the way towards the robot, so it trails slightly behind. It is **clamped to the map edges**, so you never see outside the map. Near a wall, the robot moves off-centre instead. |
 | **HUD** | A dark see-through bar at the top of the screen (not the map): score on the left, level in the middle, lives on the right (lost lives stay as empty outlines). When no battery is on screen, a yellow arrow at the screen edge points to the nearest one. |
-| **Minimap** *(optional)* | Small overview in a corner showing the robot, batteries and drones. |
+| **Minimap** | Small overview (150 × 112, the map ÷ 16) in the bottom-right corner: obstacles, batteries, drones, the robot, and a white frame for the part of the map on screen. M hides or shows it. |
 
 **How the camera works:** every object has a position on the map (world coordinates). The camera
 is a rectangle on the map the size of the screen. Each object is drawn at
@@ -67,7 +67,8 @@ added later as an optional second control mode.
 |---|---|
 | Arrow keys / WASD | Move |
 | Any key | Start (welcome screen) |
-| P | Pause / resume |
+| P / Esc | Pause / resume (the game also pauses when its window loses focus) |
+| M | Minimap on / off |
 | R / Enter | Play again (end screen) |
 | Esc / Q | Exit (end screen) |
 
@@ -83,7 +84,7 @@ WELCOME ──any key──▶ PLAYING ──lives = 0──▶ GAME_OVER ──
 
 - **WELCOME:** title, short instructions, blinking "Press any key to start".
 - **PLAYING:** scrolling map with the HUD.
-- **PAUSED:** the game is frozen with a "Paused" overlay.
+- **PAUSED:** the game is frozen with a "PAUSED" overlay over the dimmed map and HUD; P or Esc resumes.
 - **GAME_OVER:** final score, best score of this session (a yellow "New best score!" when you beat it), level reached, and the "R or Enter — play again / Esc or Q — exit" options.
 
 ## 7. Requirements mapping
@@ -139,12 +140,13 @@ The whole game is one file (assignment requirement), split into clearly marked s
 | Colours | `PURPLE = (128, 0, 200)` (player) · `PURPLE_LIGHT` (robot trim) · `FLOOR`, `GRID`, `WALL`, `MARKING`, `HAZARD_YELLOW` · `MACHINE_GREY`, `MACHINE_DARK`, `CRATE_BROWN`, `CRATE_DARK`, `CONVEYOR_DARK`, `CONVEYOR_STRIPE`, `PILLAR_GREY` · `LIGHT_GREEN`, `LIGHT_RED`, `LIGHT_OFF` (machine lights) · `DRONE_RED` · `BATTERY_YELLOW` · `WHITE`, `BLACK` |
 | Player | `PLAYER_SIZE = 40` · `PLAYER_SPEED = 260` · `PLAYER_TURN_SPEED = 14` (radians per second) · `PLAYER_LIVES = 3` · `INVINCIBLE_TIME = 1.5` |
 | Camera | `CAMERA_SMOOTHING = 8` (higher = follows more tightly) |
-| Screens | `STATE_WELCOME`, `STATE_PLAYING`, `STATE_GAME_OVER` · `TITLE_FONT_SIZE = 110`, `HEADING_FONT_SIZE = 64`, `TEXT_FONT_SIZE = 34` · `OVERLAY_ALPHA = 170` (how dark the map is behind the text) · `PROMPT_BLINK_PERIOD = 500` (ms) · colour `TEXT_GREY` |
+| Screens | `STATE_WELCOME`, `STATE_PLAYING`, `STATE_PAUSED`, `STATE_GAME_OVER` · `TITLE_FONT_SIZE = 110`, `HEADING_FONT_SIZE = 64`, `TEXT_FONT_SIZE = 34` · `OVERLAY_ALPHA = 170` (how dark the map is behind the text) · `PROMPT_BLINK_PERIOD = 500` (ms) · colour `TEXT_GREY` |
 | Obstacles | `CRATE_SIZE = 80` · `BLINK_PERIOD = 600` (ms) · `CONVEYOR_SPEED = 40` (px/s) · `CONVEYOR_STRIPE_WIDTH = 14` · `CONVEYOR_STRIPE_GAP = 26` |
 | Drones | `DRONE_RADIUS = 16` · `DRONE_SPEED = 150` (patrol, search) · `DRONE_CHASE_SPEED = 185` (robot: 260) · `DRONE_START_COUNT = 6` · `CHASE_RANGE = 350` (notice) · `LOSE_RANGE = 500` · `SEARCH_TIME = 3.0` · `NOTICE_COOLDOWN = 2.0` · `SCAN_TURN_SPEED = 3.0` · `ROTOR_SPIN_SPEED = 25` · states `DRONE_PATROL`, `DRONE_CHASE`, `DRONE_SEARCH` · colours `DRONE_DARK`, `ROTOR_GREY` · `INVINCIBLE_BLINK = 100` (ms) |
 | Spawning | `SPAWN_SAFE_DISTANCE = 400` (drones/batteries never appear this close to the robot) · `SPAWN_MARGIN = 20` (gap kept from obstacles) |
 | Batteries, score | `BATTERY_COUNT = 5` · `BATTERY_SIZE = 32` · `BATTERY_SPACING = 300` · `BATTERY_PULSE_SPEED = 4` · `BATTERY_POINTS = 10` · `SURVIVAL_POINTS_PER_SECOND = 1` · `POPUP_TIME = 0.8` · `POPUP_RISE = 40` · colour `BATTERY_DARK` |
 | HUD | `HUD_HEIGHT = 44` · `HUD_ALPHA = 150` · `ARROW_MARGIN = 34` · `ARROW_SIZE = 14` |
+| Minimap, hit flash | `MINIMAP_SCALE = 1 / 16` · `MINIMAP_MARGIN = 10` · `MINIMAP_ALPHA = 230` · `HIT_FLASH_TIME = 0.3` · `HIT_FLASH_ALPHA = 110` |
 | Levels | `POINTS_PER_LEVEL = 50` · `LEVEL_SPEED_FACTOR = 1.10` · `DRONE_MAX_SPEED = 0.95 * PLAYER_SPEED` · `DRONE_MAX_COUNT = 15` · `LEVEL_BANNER_TIME = 1.5` |
 
 ### 8.3 Obstacles
@@ -217,7 +219,7 @@ The real layout is the `OBSTACLES` list in `game.py` (checked by a script for th
 | `Player` | `pos`, `rect`, `facing` (angle), `lives`, `invincible_timer` | `update(dt, keys, bounds, obstacles)` reads the keys, normalises the direction (so diagonals aren't faster), turns `facing`, and calls `move(step, bounds, obstacles)`, which moves x and then y separately and stops at the edge of any obstacle · `hit()` loses a life unless invincible, returns `True` if it did · `draw(surface, camera)` square body, eyes and antenna placed with `cos`/`sin` of `facing`, blinks while invincible |
 | `Drone` | `pos`, `direction` (length 1, for patrolling), `patrol_speed`, `chase_speed`, `rect`, `state`, `facing`, `last_seen`, `search_timer`, `cooldown` | `set_level(level)` sets both speeds · `update(dt, bounds, obstacles, player)` first decides (notice → chase; lost → search; search over → patrol), then moves · `can_see(target, obstacles)` range + line of sight · `fly_towards()` · `start_patrol()` · `back_off()` after a hit · `touches(rect)` circle-vs-rectangle test · `draw(surface, camera)` |
 | `Battery` | `pos`, `rect` | `draw(surface, camera)` — yellow cell with a terminal and a lightning bolt, inside a pulsing ring |
-| `Game` | `screen`, `clock`, `fonts`, `state`, `camera`, `player`, `obstacles`, `drones`, `batteries`, `score`, `best_score` (kept between rounds), `new_best`, `level`, `level_banner_timer`, `survival_timer`, `popups` | `run()` the main loop · `reset()` new round · `handle_event(event)` · `update(dt)` · `draw()` · `spawn_drone()`, `spawn_battery()` · `check_collisions()` · `end_round()` · `collect_batteries()` · `update_level()` · `draw_world()`, `draw_hud()`, `draw_battery_arrow()`, `draw_level_banner()`, `draw_welcome()`, `draw_pause()`, `draw_game_over()` |
+| `Game` | `screen`, `clock`, `fonts`, `state`, `camera`, `player`, `obstacles`, `drones`, `batteries`, `score`, `best_score` (kept between rounds), `new_best`, `level`, `level_banner_timer`, `hit_flash_timer`, `survival_timer`, `popups`, `minimap`, `show_minimap` | `run()` the main loop · `reset()` new round · `handle_event(event)` · `update(dt)` · `draw()` · `spawn_drone()`, `spawn_battery()` · `check_collisions()` · `end_round()` · `collect_batteries()` · `update_level()` · `draw_world()`, `draw_hud()`, `draw_battery_arrow()`, `draw_level_banner()`, `draw_hit_flash()`, `draw_minimap()`, `draw_welcome()`, `draw_pause()`, `draw_game_over()` |
 
 ### 8.5 One frame of the game loop
 
@@ -255,7 +257,7 @@ pygame.display.flip()
 | 7 | `Battery`, `spawn_battery()`, `collect_batteries()`, score, survival points, "+10" popups, `draw_hud()` (replaces step 6's minimal lives display), `draw_battery_arrow()`; `level` is shown but stays 1 until step 9 |
 | 8 | `end_round()` (best score and "new best"), the full `draw_game_over()` (score, best score, level, options); the score is frozen on the frame the last life is lost |
 | 9 | `update_level()`: every drone gets `set_level()` (10 % faster per level, capped at `DRONE_MAX_SPEED`), one more drone per level up to 15, `draw_level_banner()`; drones store a unit `direction` instead of a `velocity`, so a speed change applies at once |
-| 10 | Pause, minimap (with obstacles) |
+| 10 | `STATE_PAUSED` (P / Esc, and when the window loses focus), `build_minimap()` + `draw_minimap()` (M toggles), red hit flash, controls line on the welcome screen |
 
 All drawing uses pygame shapes and the default font, so there are no asset files.
 
@@ -281,3 +283,4 @@ All drawing uses pygame shapes and the default font, so there are no asset files
 | v4.1 | 2026-10-15 | Step 7 details: batteries spaced 300 px apart, "+10" popups, HUD bar layout (score left, level centre, lives right with empty slots), arrow only when no battery is on screen; new battery and HUD constants. |
 | v4.2 | 2026-10-15 | Step 8 details: `end_round()` updates the session best score and the "New best score!" flag (not shown on the first round); the score stops changing on the frame the last life is lost. |
 | v4.3 | 2026-10-15 | Step 9 details: both drone speeds capped at 95 % of the robot's (not only the chase speed), at most 15 drones, a "Level N" banner; `Drone` keeps a unit `direction` and per-level `patrol_speed` / `chase_speed`. |
+| v4.4 | 2026-10-15 | Step 10 details: pause with P or Esc (Esc used to do nothing during play) and automatic pause when the window loses focus; minimap with M to hide it; red flash on a hit. |
