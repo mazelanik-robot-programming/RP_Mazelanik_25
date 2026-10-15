@@ -139,18 +139,24 @@ BIG_BATTERY_INTERVAL = 8.0       # seconds between new big batteries (on an empt
 DEPOT_GREEN = (60, 230, 120)     # colour of the big batteries and the charging pads
 BAY_FLOOR = (44, 47, 58)         # the bay's concrete is a bit lighter than the factory floor
 
-# The boss: a big drone that guards the depot. It never goes far from it, and it takes several hits
+# The boss ("the Charger"): a big drone that guards the loading bay. It aims (a red lane shows
+# where it will go), then charges in a straight line. If it crashes into an obstacle or a wall it
+# is stunned for a moment, and touching it then damages it. Touching it otherwise costs a life
 BOSS_RADIUS = 30
-BOSS_HEALTH = 3                  # shield rams (or presses) needed to destroy it
-BOSS_GUARD_SPEED = 110           # pixels per second while circling inside the depot
-BOSS_GUARD_RADIUS = 200          # size of that circle
-BOSS_CHASE_SPEED = 205           # slower than the robot (260)
-BOSS_SIGHT = 450                 # it notices the robot this close (if no wall is in the way)...
-BOSS_LEASH = DEPOT_AREA.inflate(700, 700)   # ...but only chases while the robot is inside this area
-BOSS_STUN_TIME = 1.2             # seconds it is dazed (and can't be hurt again) after a hit
-BOSS_KNOCKBACK = 600             # pixels per second it is thrown back when hit
+BOSS_HEALTH = 3                  # hits needed to destroy it
+BOSS_HOVER_SPEED = 90            # pixels per second while it hovers around the bay
+BOSS_HOVER_RADIUS = 160          # size of the circle it hovers on
+BOSS_SIGHT = 600                 # it starts a charge at the robot this close (if it can see it)...
+BOSS_LEASH = DEPOT_AREA.inflate(500, 500)   # ...and only while the robot is inside this area
+BOSS_AIM_TIME = 1.0              # seconds it aims before charging...
+BOSS_LOCK_TIME = 0.35            # ...the last part of it with its direction locked (dodge now!)
+BOSS_CHARGE_SPEED = 720          # much faster than the robot, but in a straight line
+BOSS_CHARGE_DISTANCE = 1100      # longest charge
+BOSS_STUN_TIME = 2.2             # seconds it is stunned after crashing (hit it now!)
+BOSS_RECOVER_TIME = 1.0          # seconds it pauses after a charge, a hit or hitting the robot
 BOSS_POINTS = 200
-BOSS_RESPAWN_TIME = 45.0         # seconds until a new boss guards the depot
+BOSS_RESPAWN_TIME = 45.0         # seconds until a new boss guards the bay
+BOSS_HOVER, BOSS_AIM, BOSS_CHARGE, BOSS_STUNNED, BOSS_RECOVER = "hover", "aim", "charge", "stunned", "recover"
 BOSS_ORANGE = (255, 120, 30)
 BOSS_DARK = (120, 40, 10)
 
@@ -1159,58 +1165,125 @@ class Drone:
 # ---------------------------------------------------------------------------
 
 class Boss(Drone):
-    """The depot guardian: a big orange drone with BOSS_HEALTH health.
+    """The Charger: a big orange drone with BOSS_HEALTH health that guards the loading bay.
 
-    It circles inside the depot. When the robot comes close (and is inside BOSS_LEASH) it chases
-    it, a bit slower than the robot; when the robot leaves that area it goes back home.
-    A shield ram (or a press) takes one health point, throws it back and stuns it for a moment.
+    HOVER    circle slowly around the bay; when the robot is close (inside BOSS_LEASH) and in
+             sight, start aiming.
+    AIM      stand still and turn towards the robot, showing a red lane; for the last
+             BOSS_LOCK_TIME seconds the direction is locked.
+    CHARGE   rush straight along the lane. Crashing into an obstacle or a wall: STUNNED.
+             Going the whole distance (or hitting the robot): RECOVER.
+    STUNNED  dazed (stars), and the only time it can be hurt by touching it.
+    RECOVER  a short pause before hovering again.
     """
 
     def __init__(self):
         home = pygame.Vector2(DEPOT_AREA.center)
-        super().__init__(home.x + BOSS_GUARD_RADIUS, home.y)
+        super().__init__(home.x + BOSS_HOVER_RADIUS, home.y)
         self.home = home
         self.radius = BOSS_RADIUS
         self.rect = pygame.Rect(0, 0, 2 * BOSS_RADIUS, 2 * BOSS_RADIUS)
         self.rect.center = (round(self.pos.x), round(self.pos.y))
         self.health = BOSS_HEALTH
-        self.guard_angle = 0.0           # where on its circle around the depot it is heading
-        self.stun = 0.0                  # > 0 while dazed after a hit
-        self.knock = pygame.Vector2(0, 0)
+        self.state = BOSS_HOVER
+        self.timer = 0.0                 # time left in the current state (aim, stunned, recover)
+        self.hover_angle = 0.0
+        self.aim = pygame.Vector2(1, 0)  # charge direction (length 1)
+        self.lane = 0.0                  # how far the charge would go before hitting something
+        self.travelled = 0.0             # distance covered in the current charge
+        self.trail = []                  # afterimages while charging: [position, seconds left]
 
-    def can_see(self, target, obstacles):
-        if not BOSS_LEASH.collidepoint(target) or self.pos.distance_to(target) > BOSS_SIGHT:
+    def sees(self, player, obstacles, clouds):
+        if not BOSS_LEASH.collidepoint(player.pos) or self.pos.distance_to(player.pos) > BOSS_SIGHT:
             return False
-        return not any(obstacle.rect.clipline(self.pos, target) for obstacle in obstacles)
+        if any(obstacle.rect.clipline(self.pos, player.pos) for obstacle in obstacles):
+            return False
+        return not any(line_crosses_circle(self.pos, player.pos, centre, radius) for centre, radius in clouds)
+
+    def measure_lane(self, bounds, obstacles):
+        """How far the boss can charge along self.aim before it hits something (checked in steps)."""
+        box = self.rect.copy()
+        for distance in range(0, BOSS_CHARGE_DISTANCE, 20):
+            box.center = self.pos + self.aim * distance
+            if not bounds.contains(box) or box.collidelist([obstacle.rect for obstacle in obstacles]) != -1:
+                return distance
+        return BOSS_CHARGE_DISTANCE
 
     def update(self, dt, bounds, obstacles, player, clouds=()):
-        """Dazed: drift with the knockback. Otherwise chase the robot if it is near, or guard the depot."""
-        if self.stun > 0:
-            self.stun -= dt
-            move_and_collide(self.pos, self.rect, self.knock * dt, bounds, obstacles)
-            self.knock *= max(0.0, 1 - 4 * dt)
-            return
-        if self.sees(player, obstacles, clouds):
-            self.state = DRONE_CHASE
-            self.fly_towards(player.pos, BOSS_CHASE_SPEED, dt, bounds, obstacles)
-        else:
-            self.state = DRONE_PATROL
-            self.guard_angle += BOSS_GUARD_SPEED / BOSS_GUARD_RADIUS * dt
-            target = self.home + pygame.Vector2(math.cos(self.guard_angle), math.sin(self.guard_angle)) * BOSS_GUARD_RADIUS
-            self.fly_towards(target, BOSS_GUARD_SPEED, dt, bounds, obstacles)
+        """Run the current state; returns an event for the game ("aim", "crash") or None."""
+        for afterimage in self.trail:
+            afterimage[1] -= dt
+        self.trail = [afterimage for afterimage in self.trail if afterimage[1] > 0]
+        self.timer -= dt
 
-    def damage(self, away_from):
-        """Take one hit, get thrown away from away_from and dazed. Returns True if that destroyed it."""
+        if self.state == BOSS_HOVER:
+            if self.sees(player, obstacles, clouds):
+                self.state, self.timer = BOSS_AIM, BOSS_AIM_TIME
+                return "aim"
+            self.hover_angle += BOSS_HOVER_SPEED / BOSS_HOVER_RADIUS * dt
+            target = self.home + pygame.Vector2(math.cos(self.hover_angle), math.sin(self.hover_angle)) * BOSS_HOVER_RADIUS
+            self.fly_towards(target, BOSS_HOVER_SPEED, dt, bounds, obstacles)
+        elif self.state == BOSS_AIM:
+            if self.timer > BOSS_LOCK_TIME:                 # still turning to follow the robot
+                offset = player.pos - self.pos
+                if offset.length_squared() > 0:
+                    self.aim = offset.normalize()
+                    self.facing = math.atan2(self.aim.y, self.aim.x)
+            self.lane = self.measure_lane(bounds, obstacles)
+            if self.timer <= 0:
+                self.state, self.travelled = BOSS_CHARGE, 0.0
+        elif self.state == BOSS_CHARGE:
+            step = self.aim * BOSS_CHARGE_SPEED * dt
+            hit_x, hit_y = move_and_collide(self.pos, self.rect, step, bounds, obstacles)
+            self.travelled += step.length()
+            self.trail.append([self.pos.copy(), 0.25])
+            if hit_x or hit_y:
+                self.state, self.timer = BOSS_STUNNED, BOSS_STUN_TIME
+                return "crash"
+            if self.travelled >= BOSS_CHARGE_DISTANCE:
+                self.recover()
+        elif self.timer <= 0:                               # stunned or recovering: time is up
+            if self.state == BOSS_STUNNED:
+                self.recover()
+            else:
+                self.state = BOSS_HOVER
+        return None
+
+    def recover(self):
+        self.state, self.timer = BOSS_RECOVER, BOSS_RECOVER_TIME
+
+    def damage(self):
+        """Take one hit (only while stunned). Returns True if that destroyed it."""
         self.health -= 1
-        self.stun = BOSS_STUN_TIME
-        direction = self.pos - away_from
-        self.knock = (direction.normalize() if direction.length_squared() > 0 else random_direction()) * BOSS_KNOCKBACK
+        self.recover()
         return self.health <= 0
 
+    def draw_lane(self, surface, camera):
+        """While aiming: a see-through red lane where the charge will go (brighter once locked)."""
+        if self.state != BOSS_AIM:
+            return
+        locked = self.timer <= BOSS_LOCK_TIME
+        start = camera.to_screen(self.pos)
+        end = start + self.aim * self.lane
+        side = pygame.Vector2(-self.aim.y, self.aim.x) * self.radius
+        corners = [start + side, end + side, end - side, start - side]
+        area = pygame.Rect(min(p.x for p in corners), min(p.y for p in corners), 0, 0)
+        area.width, area.height = max(p.x for p in corners) - area.x + 1, max(p.y for p in corners) - area.y + 1
+        lane = pygame.Surface(area.size, pygame.SRCALPHA)           # just big enough for the lane
+        pygame.draw.polygon(lane, LIGHT_RED + ((110 if locked else 55),), [p - area.topleft for p in corners])
+        surface.blit(lane, area)
+
     def draw(self, surface, camera, font):
-        """A big drone: four large rotors, an orange body that flashes white when hit, and health pips."""
+        """A big drone: four large rotors, an orange body (red while aiming, flashing white while
+        stunned, with stars circling), a motion trail while charging, and health pips."""
+        for position, time_left in self.trail:
+            ghost = pygame.Surface((2 * BOSS_RADIUS, 2 * BOSS_RADIUS), pygame.SRCALPHA)
+            pygame.draw.circle(ghost, BOSS_ORANGE + (round(300 * time_left),), (BOSS_RADIUS, BOSS_RADIUS), 24)
+            surface.blit(ghost, ghost.get_rect(center=camera.to_screen(position)))
         centre = pygame.Vector2(camera.to_screen(self.rect).center)
-        spin = pygame.time.get_ticks() / 1000 * ROTOR_SPIN_SPEED
+        if self.state == BOSS_AIM:                      # shaking with effort
+            centre += (random.randint(-2, 2), random.randint(-2, 2))
+        spin = pygame.time.get_ticks() / 1000 * ROTOR_SPIN_SPEED * (0.3 if self.state == BOSS_STUNNED else 1)
         for corner in range(4):
             angle = math.pi / 4 + corner * math.pi / 2
             rotor = centre + pygame.Vector2(math.cos(angle), math.sin(angle)) * 30
@@ -1218,14 +1291,24 @@ class Boss(Drone):
             pygame.draw.circle(surface, ROTOR_GREY, rotor, 14, width=3)
             blade = pygame.Vector2(math.cos(spin + corner), math.sin(spin + corner)) * 14
             pygame.draw.line(surface, ROTOR_GREY, rotor - blade, rotor + blade, 3)
-        flashing = self.stun > 0 and pygame.time.get_ticks() // 80 % 2 == 0
-        pygame.draw.circle(surface, WHITE if flashing else BOSS_ORANGE, centre, 24)
+        body = BOSS_ORANGE
+        if self.state == BOSS_AIM:
+            body = DRONE_RED if pygame.time.get_ticks() // 100 % 2 else BOSS_ORANGE
+        elif self.state == BOSS_STUNNED:
+            body = WHITE if pygame.time.get_ticks() // 150 % 2 else ROTOR_GREY
+        pygame.draw.circle(surface, body, centre, 24)
         pygame.draw.circle(surface, BOSS_DARK, centre, 24, width=3)
         eye = centre + pygame.Vector2(math.cos(self.facing), math.sin(self.facing)) * 9
-        pygame.draw.circle(surface, DRONE_RED if self.state == DRONE_CHASE else HAZARD_YELLOW, eye, 7)
+        pygame.draw.circle(surface, DRONE_RED if self.state in (BOSS_AIM, BOSS_CHARGE) else HAZARD_YELLOW, eye, 7)
+        if self.state == BOSS_STUNNED:                  # dizzy stars
+            turn = pygame.time.get_ticks() / 300
+            for i in range(3):
+                angle = turn + i * math.tau / 3
+                star = centre + pygame.Vector2(math.cos(angle) * 34, math.sin(angle) * 12 - 42)
+                pygame.draw.circle(surface, HAZARD_YELLOW, star, 5)
         for i in range(BOSS_HEALTH):                    # health pips above it
             pip = pygame.Rect(0, 0, 14, 6)
-            pip.center = (centre.x + (i - (BOSS_HEALTH - 1) / 2) * 18, centre.y - 54)
+            pip.center = (centre.x + (i - (BOSS_HEALTH - 1) / 2) * 18, centre.y - 58)
             pygame.draw.rect(surface, BOSS_ORANGE if i < self.health else LIGHT_OFF, pip, border_radius=2)
 
 
@@ -1526,30 +1609,36 @@ class Game:
             for drone in self.drones[:]:
                 if press.zone.collidepoint(drone.pos):
                     self.destroy_drone(drone, crushed=True)
-            if self.boss is not None and press.zone.collidepoint(self.boss.pos):
-                self.damage_boss(pygame.Vector2(press.zone.center))
+            if self.boss is not None and self.boss.state != BOSS_RECOVER and press.zone.collidepoint(self.boss.pos):
+                self.damage_boss()
             if self.player.rect.colliderect(press.zone.inflate(-10, -10)) and self.player.hit():
                 self.robot_hurt()
                 if self.state != STATE_PLAYING:
                     return
 
     def update_boss(self, dt):
-        """Move the boss; after it is destroyed, a new one arrives BOSS_RESPAWN_TIME seconds later
-        (but not while the robot is right next to its starting point)."""
+        """Run the boss; after it is destroyed, a new one arrives BOSS_RESPAWN_TIME seconds later
+        (but not while the robot is right where it appears)."""
         if self.boss is None:
             self.boss_respawn_timer -= dt
-            if self.boss_respawn_timer <= 0 and self.player.pos.distance_to(DEPOT_AREA.center) > 2 * BOSS_GUARD_RADIUS:
+            if self.boss_respawn_timer <= 0 and self.player.pos.distance_to(DEPOT_AREA.center) > 2 * BOSS_HOVER_RADIUS:
                 self.boss = Boss()
             return
-        self.boss.update(dt, self.bounds, self.obstacles, self.player, self.clouds)
+        event = self.boss.update(dt, self.bounds, self.obstacles, self.player, self.clouds)
+        if event == "aim":
+            self.sounds.play("boss warn")
+        elif event == "crash":
+            self.spawn_particles(self.boss.pos, MACHINE_GREY, 18, 300)
+            self.spawn_particles(self.boss.pos, HAZARD_YELLOW, 8, 200)
+            self.shake_timer = SHAKE_TIME
+            self.sounds.play("boss crash")
 
-    def damage_boss(self, away_from):
-        """One hit on the boss (from a shield ram or a press); destroying it gives BOSS_POINTS."""
+    def damage_boss(self):
+        """One hit on the boss (touching it while it's stunned, or a press); destroying it gives BOSS_POINTS."""
         boss = self.boss
-        if boss.stun > 0:                                # still dazed from the last hit: no damage
-            return
-        if not boss.damage(away_from):
+        if not boss.damage():
             self.spawn_particles(boss.pos, BOSS_ORANGE, 14, 250)
+            self.popups.append([boss.pos.copy(), POPUP_TIME, "HIT!", BOSS_ORANGE])
             self.shake_timer = SHAKE_TIME
             self.sounds.play("smash")
             return
@@ -1557,7 +1646,7 @@ class Game:
         self.boss_respawn_timer = BOSS_RESPAWN_TIME
         self.bosses_destroyed += 1
         self.score += BOSS_POINTS
-        self.popups.append([boss.pos.copy(), POPUP_TIME * 2, f"+{BOSS_POINTS}  GUARDIAN DOWN", BOSS_ORANGE])
+        self.popups.append([boss.pos.copy(), POPUP_TIME * 2, f"+{BOSS_POINTS}  CHARGER DOWN", BOSS_ORANGE])
         self.spawn_particles(boss.pos, BOSS_ORANGE, 40, 420)
         self.spawn_particles(boss.pos, HAZARD_YELLOW, 25, 300)
         self.spawn_particles(boss.pos, WHITE, 15, 200)
@@ -1667,11 +1756,10 @@ class Game:
 
         boss = self.boss
         if boss is not None and boss.touches(self.player.rect):
-            if self.player.shield_timer > 0:
-                self.damage_boss(self.player.pos)
-            elif boss.stun <= 0 and self.player.hit():
-                boss.stun = BOSS_STUN_TIME / 2           # it pauses for a moment, so you can get away
-                boss.knock = pygame.Vector2(0, 0)
+            if boss.state == BOSS_STUNNED:               # it crashed: now you can hit it
+                self.damage_boss()
+            elif boss.state != BOSS_RECOVER and self.player.hit():
+                boss.recover()                           # it pauses, so you can get away
                 self.robot_hurt()
 
     def robot_hurt(self):
@@ -1771,6 +1859,8 @@ class Game:
                 vent.draw_grate(self.screen, self.camera)
         if self.camera.can_see(DEPOT_AREA):
             self.draw_charging_pads()
+        if self.boss is not None:
+            self.boss.draw_lane(self.screen, self.camera)
         for obstacle in self.obstacles:
             if self.camera.can_see(obstacle.rect):      # skip the ones off screen
                 obstacle.draw(self.screen, self.camera)
@@ -1911,7 +2001,7 @@ class Game:
         self.draw_text("Collect batteries and dodge the security drones.", self.text_font, WHITE, (middle, 450))
         self.draw_text("Smash them with a shield, lure them into the presses, hide in the steam.",
                        self.text_font, SHIELD_CYAN, (middle, 488))
-        self.draw_text("Big batteries charge in the loading bay (bottom-right), guarded by a boss.",
+        self.draw_text("Big batteries charge in the loading bay. Its guard charges: make it crash, then hit it!",
                        self.text_font, DEPOT_GREEN, (middle, 526))
         self.draw_text("Arrows or WASD: move    Space: dash    P: pause    M: map    N: sound    F11: fullscreen",
                        self.text_font, TEXT_GREY, (middle, 575))
