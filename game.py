@@ -163,6 +163,15 @@ CRUSHER_DOWN_TIME = 0.5          # ...down (crushes)...
 CRUSHER_LIFT_TIME = 0.5          # ...lifting again (safe)
 CRUSHER_CYCLE = CRUSHER_UP_TIME + CRUSHER_WARN_TIME + CRUSHER_DOWN_TIME + CRUSHER_LIFT_TIME
 
+# Steam vents: floor grates that puff a cloud of steam now and then. While the robot is
+# inside a cloud, drones (and the boss) can't see it
+VENT_SIZE = 90                   # the grate
+STEAM_RADIUS = 125               # the cloud at full size
+VENT_IDLE_TIME = 4.0             # seconds without steam...
+VENT_STEAM_TIME = 5.0            # ...then this long with a cloud (it grows and shrinks at the ends)
+VENT_CYCLE = VENT_IDLE_TIME + VENT_STEAM_TIME
+STEAM_WHITE = (225, 230, 240)
+
 # Spawning
 SPAWN_SAFE_DISTANCE = 400        # drones/batteries never appear this close to the robot
 SPAWN_MARGIN = 20                # gap kept from obstacles when spawning
@@ -340,6 +349,7 @@ SOUND_EFFECTS = {
     "shield":  [(440, 440, 0.07, "sine"), (660, 660, 0.07, "sine"), (880, 1320, 0.16, "sine")],
     "smash":   [(500, 60, 0.35, "noise")],
     "crush":   [(160, 40, 0.25, "noise")],
+    "steam":   [(3000, 1500, 0.5, "noise")],
     "boss":    [(700, 40, 0.7, "noise"), (262, 262, 0.1, "square"), (392, 392, 0.1, "square"),
                 (523, 1046, 0.3, "square")],
     "level":   [(523, 523, 0.08, "square"), (659, 659, 0.08, "square"), (784, 784, 0.08, "square"),
@@ -514,8 +524,12 @@ OBSTACLES = [
 # Top-left corners of the crusher pads: one outside each depot door, the others in open lanes.
 CRUSHERS = [(3500, 2100), (3000, 2560), (3360, 480), (220, 480), (2340, 2180), (840, 2020), (2980, 1580), (940, 1180)]
 
+# Centres of the steam vents
+STEAM_VENTS = [(220, 2640), (3740, 1200), (1420, 300), (1940, 840), (440, 1580), (1540, 1680), (2480, 540), (2540, 1180)]
+
 # Places where random batteries, shields and drones never appear
-NO_SPAWN_ZONES = [DEPOT_AREA] + [pygame.Rect(x, y, CRUSHER_SIZE, CRUSHER_SIZE) for x, y in CRUSHERS]
+NO_SPAWN_ZONES = ([DEPOT_AREA] + [pygame.Rect(x, y, CRUSHER_SIZE, CRUSHER_SIZE) for x, y in CRUSHERS]
+                  + [pygame.Rect(x - VENT_SIZE // 2, y - VENT_SIZE // 2, VENT_SIZE, VENT_SIZE) for x, y in STEAM_VENTS])
 
 
 # ---------------------------------------------------------------------------
@@ -696,6 +710,54 @@ class Crusher:
         pygame.draw.circle(surface, MACHINE_DARK, head.center, 9, width=2)
 
 
+class SteamVent:
+    """A floor grate that puffs a cloud of steam for VENT_STEAM_TIME seconds every VENT_CYCLE seconds."""
+
+    def __init__(self, x, y, index):
+        self.pos = pygame.Vector2(x, y)
+        self.rect = pygame.Rect(0, 0, VENT_SIZE, VENT_SIZE)
+        self.rect.center = (x, y)
+        self.offset = index * 1.7                      # seconds: the vents don't all puff together
+        self.was_steaming = False
+        # The cloud is a few puffs around the centre: (angle, distance, size) of each
+        self.puffs = [(i * math.tau / 7, 55 + 15 * (i % 2), 55 + 10 * (i % 3)) for i in range(7)]
+
+    def cloud_radius(self, time):
+        """How big the cloud is right now (0 = no steam). It grows and shrinks over half a second."""
+        t = (time + self.offset) % VENT_CYCLE - VENT_IDLE_TIME
+        if t < 0:
+            return 0.0
+        return STEAM_RADIUS * min(1.0, t / 0.5, (VENT_STEAM_TIME - t) / 0.5)
+
+    def hides(self, point, time):
+        """True if point (the robot's centre) is inside the cloud."""
+        return self.pos.distance_to(point) < self.cloud_radius(time)
+
+    def draw_grate(self, surface, camera):
+        """A dark grate with slots, drawn on the floor."""
+        grate = camera.to_screen(self.rect)
+        pygame.draw.rect(surface, CONVEYOR_DARK, grate, border_radius=8)
+        for y in range(grate.top + 14, grate.bottom - 10, 12):
+            pygame.draw.line(surface, BLACK, (grate.left + 12, y), (grate.right - 12, y), 4)
+        pygame.draw.rect(surface, MACHINE_GREY, grate, width=3, border_radius=8)
+
+    def draw_cloud(self, surface, camera, time):
+        """Soft white puffs that drift a little; see-through, so the robot is just visible inside."""
+        radius = self.cloud_radius(time)
+        if radius <= 0:
+            return
+        scale = radius / STEAM_RADIUS
+        size = round(2 * (STEAM_RADIUS + 70))
+        cloud = pygame.Surface((size, size), pygame.SRCALPHA)
+        middle = pygame.Vector2(size / 2, size / 2)
+        for i, (angle, distance, puff) in enumerate(self.puffs):
+            wobble = math.sin(time * 1.5 + i) * 8
+            centre = middle + pygame.Vector2(math.cos(angle + time * 0.3), math.sin(angle + time * 0.3)) * (distance + wobble) * scale
+            pygame.draw.circle(cloud, STEAM_WHITE + (70,), centre, puff * scale)
+        pygame.draw.circle(cloud, STEAM_WHITE + (90,), middle, 70 * scale)
+        surface.blit(cloud, cloud.get_rect(center=camera.to_screen(self.pos)))
+
+
 def build_minimap(obstacles):
     """The parts of the minimap that never change: floor, walls and obstacles, shrunk by MINIMAP_SCALE."""
     minimap = pygame.Surface((round(WORLD_WIDTH * MINIMAP_SCALE), round(WORLD_HEIGHT * MINIMAP_SCALE)))
@@ -706,6 +768,8 @@ def build_minimap(obstacles):
         pygame.draw.rect(minimap, HAZARD_YELLOW if obstacle.kind == "wall" else MACHINE_GREY, (round(r.x * MINIMAP_SCALE), round(r.y * MINIMAP_SCALE),
                                                  max(1, round(r.width * MINIMAP_SCALE)),
                                                  max(1, round(r.height * MINIMAP_SCALE))))
+    for x, y in STEAM_VENTS:                           # steam vents: small white circles
+        pygame.draw.circle(minimap, STEAM_WHITE, (round(x * MINIMAP_SCALE), round(y * MINIMAP_SCALE)), 3, 1)
     for x, y in CRUSHERS:                              # crushers: red squares
         pygame.draw.rect(minimap, LIGHT_RED, (round(x * MINIMAP_SCALE), round(y * MINIMAP_SCALE),
                                               round(CRUSHER_SIZE * MINIMAP_SCALE), round(CRUSHER_SIZE * MINIMAP_SCALE)), 1)
@@ -736,6 +800,7 @@ class Player:
         self.dash_cooldown = 0.0         # > 0 until the next dash is ready
         self.trail = []                  # afterimages left by a dash: [world position, seconds left]
         self.shield_timer = 0.0          # > 0 while the shield is on
+        self.hidden = False              # True while inside a steam cloud: drones can't see it
 
     def update(self, dt, keys, bounds, obstacles):
         """Move with the arrow keys / WASD, stay inside bounds and out of obstacles, face the movement."""
@@ -901,7 +966,7 @@ class Drone:
         """Decide what to do (notice, chase, flee, search, patrol), then move."""
         self.cooldown = max(0.0, self.cooldown - dt)
 
-        if self.can_see(player.pos, obstacles):
+        if not player.hidden and self.can_see(player.pos, obstacles):
             if player.shield_timer > 0:          # a shielded robot is dangerous: run away
                 self.state = DRONE_FLEE
             else:
@@ -1013,7 +1078,7 @@ class Boss(Drone):
             move_and_collide(self.pos, self.rect, self.knock * dt, bounds, obstacles)
             self.knock *= max(0.0, 1 - 4 * dt)
             return
-        if self.can_see(player.pos, obstacles):
+        if not player.hidden and self.can_see(player.pos, obstacles):
             self.state = DRONE_CHASE
             self.fly_towards(player.pos, BOSS_CHASE_SPEED, dt, bounds, obstacles)
         else:
@@ -1146,6 +1211,7 @@ class Game:
                                   WORLD_HEIGHT - 2 * WALL_THICKNESS)
         self.obstacles = [Obstacle(*data) for data in OBSTACLES]
         self.crushers = [Crusher(x, y, i) for i, (x, y) in enumerate(CRUSHERS)]
+        self.vents = [SteamVent(x, y, i) for i, (x, y) in enumerate(STEAM_VENTS)]
         self.world_time = 0.0            # seconds of play; the crushers run on it, so pausing stops them
 
         self.best_score = load_best_score()   # kept between rounds and saved to a file
@@ -1256,6 +1322,7 @@ class Game:
         if self.state != STATE_PLAYING:
             return
         self.player.update(dt, pygame.key.get_pressed(), self.bounds, self.obstacles)
+        self.update_vents()
         self.alert_timer = max(0.0, self.alert_timer - dt)
         for drone in self.drones:
             was_chasing = drone.state == DRONE_CHASE
@@ -1311,6 +1378,15 @@ class Game:
                 self.popups.append([battery.pos.copy(), POPUP_TIME, f"+{battery.points}", DEPOT_GREEN])
                 self.spawn_particles(battery.pos, DEPOT_GREEN, 18, 200)
                 self.sounds.play("battery")
+
+    def update_vents(self):
+        """Is the robot hidden in a steam cloud? (Checked before the drones decide what to do.)"""
+        self.player.hidden = any(vent.hides(self.player.pos, self.world_time) for vent in self.vents)
+        for vent in self.vents:
+            steaming = vent.cloud_radius(self.world_time) > 0
+            if steaming and not vent.was_steaming and self.camera.can_see(vent.rect.inflate(200, 200)):
+                self.sounds.play("steam")
+            vent.was_steaming = steaming
 
     def update_crushers(self):
         """A crusher that is down crushes what's under it: drones (points only if the drone was
@@ -1569,6 +1645,9 @@ class Game:
         for crusher in self.crushers:
             if self.camera.can_see(crusher.rect):
                 crusher.draw_pad(self.screen, self.camera)
+        for vent in self.vents:
+            if self.camera.can_see(vent.rect):
+                vent.draw_grate(self.screen, self.camera)
         for obstacle in self.obstacles:
             if self.camera.can_see(obstacle.rect):      # skip the ones off screen
                 obstacle.draw(self.screen, self.camera)
@@ -1579,6 +1658,12 @@ class Game:
             self.shield.draw(self.screen, self.camera)
         if self.state != STATE_GAME_OVER:               # the robot is gone once the round is lost
             self.player.draw(self.screen, self.camera)
+        for vent in self.vents:                         # steam covers the robot (drones fly above it)
+            if self.camera.can_see(vent.rect.inflate(2 * STEAM_RADIUS + 140, 2 * STEAM_RADIUS + 140)):
+                vent.draw_cloud(self.screen, self.camera, self.world_time)
+        if self.player.hidden and self.state == STATE_PLAYING:
+            label = self.text_font.render("hidden", True, STEAM_WHITE)
+            self.screen.blit(label, label.get_rect(center=self.camera.to_screen(self.player.pos) - (0, 44)))
         for drone in self.drones + ([self.boss] if self.boss else []):   # drones fly, so they go on top
             if self.camera.can_see(drone.rect.inflate(40, 100)):  # room for rotors and the "!"
                 drone.draw(self.screen, self.camera, self.text_font)
@@ -1685,12 +1770,14 @@ class Game:
         if self.best_score > 0:
             self.draw_text(f"Best score {self.best_score}", self.text_font, TEXT_GREY, (middle, 260))
         self.draw_text("Collect batteries and dodge the security drones.", self.text_font, WHITE, (middle, 450))
-        self.draw_text("Grab a shield to smash them, or lure them under a crusher. Big batteries wait in the depot.",
+        self.draw_text("Smash them with a shield, lure them under a crusher, hide in the steam.",
                        self.text_font, SHIELD_CYAN, (middle, 488))
+        self.draw_text("Big batteries wait in the depot (bottom-right), guarded by a boss.",
+                       self.text_font, DEPOT_GREEN, (middle, 526))
         self.draw_text("Arrows or WASD: move    Space: dash    P: pause    M: map    N: sound    F11: fullscreen",
-                       self.text_font, TEXT_GREY, (middle, 540))
+                       self.text_font, TEXT_GREY, (middle, 575))
         if pygame.time.get_ticks() // PROMPT_BLINK_PERIOD % 2 == 0:
-            self.draw_text("Press any key to start", self.heading_font, WHITE, (middle, 630))
+            self.draw_text("Press any key to start", self.heading_font, WHITE, (middle, 650))
 
     def draw_game_over(self):
         """Final score, best score of the session, level reached, and how to play again or exit."""
