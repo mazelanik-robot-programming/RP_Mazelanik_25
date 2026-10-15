@@ -939,3 +939,69 @@ drones, places to hide, and a bigger window.
 then `docs: update README and plans for the play-test changes`
 
 **Git actions (student):** pull the new bundle into `feature/difficulty`, push, and merge into `Game` with a Pull Request.
+
+---
+
+## Entry 019 — 2026-10-15 — Second play test: belts and presses, steam, loading bay, the Charger, softer sounds
+
+**Prompt (verbatim, dictated):**
+> Okay, um, I really don't like the press animation. And the sounds of the vents is a bit aggressive. Overall, the sounds are too aggressive. Let's see. Get some better sound design. But get the the the hydraulic press doesn't look like a hydraulic press. It just doesn't. I think it should be sideways. So my suggestions are make conveyor belts walkable, so that if you get on them, it moves you or speeds you up or slows you down. Either way, and on some of them, place presses that go from the sides and just crush things. And make drones follow you on the conveyor belts, but not are make so make it so that drones aren't affected by the either by the by the conveyor belts, only the press. Now the press should work in a rhythm and have a light on them on it. As well as make the vents cover you but not only when you're in them, but make them not see through for the drones so that they don't see you through them when they are on. As for the boss, the depot doesn't make any sense. It's ugly, it's just a block. Change it. Yeah, we will come back to the we have to come back to the drawing board with the boss fight. I have no idea how to get it.
+
+**Design questions the AI asked, and the student's answers:**
+- Boss fight (Charger / press trap / overheat / no boss) → **Charger**: it aims, charges in a straight line, and is stunned and vulnerable after crashing into something
+- Depot look (loading bay / charging station / fenced yard) → **Loading bay**
+
+**Intent:** Make the hazards read and feel right (a press that looks like one, softer sounds),
+turn the conveyors into part of the gameplay, make steam a real hiding tool, and replace the
+walled depot and its boss with something that looks and plays better.
+
+**What the AI did** (one commit per change; `game.py` runnable after each):
+1. **Sound design:** a new synthesizer with sine and triangle tones and low-pass-filtered noise,
+   smooth fade-ins and fade-outs, mixed layers and a soft limiter, at a lower overall volume. The
+   steam is a quiet whoosh; hits, smashes and presses are low thumps. New sounds for the big
+   battery and for the boss aiming and crashing.
+2. **Steam blocks the view:** drones and the boss can't see the robot through any cloud (a
+   line–circle check), so the robot is hidden behind a cloud as well as inside it.
+3. **Walkable belts:** the nine conveyors are no longer obstacles but 100 px wide belts that carry
+   the robot at 150 px/s (with or against its movement); sliding chevrons show the direction.
+   Drones fly over them. The floor crusher pads were removed.
+4. **Sideways presses** on six belts: solid housings on both sides, jaws that slam together across
+   the belt on a rhythm, a status light on each housing (green / blinking amber / red). Shut, they
+   destroy drones (+25 if lured), hit the boss, and cost the robot a life unless shielded. One
+   press was moved to another belt so the housings keep at least 90 px from walls and obstacles.
+5. **Loading bay:** the depot walls are gone; an open yard with lighter concrete, a dashed yellow
+   boundary, painted parking bays and three charging pads (each refills its big battery 8 s after
+   it's emptied, with a filling ring); crates, a machine and a pillar around the edge.
+6. **The Charger:** the boss hovers around the bay; when it sees the robot it aims for 1 s
+   (flashing, a red lane, locked for the last 0.35 s), then charges at 720 px/s. Crashing into an
+   obstacle or a wall stuns it for 2.2 s, and touching it then is a hit; otherwise touching it
+   costs a life. Three hits (or press slams) destroy it for +200.
+- Tests (headless scripts outside the repo): belts (carry speed, with/against, drones unaffected,
+  never pushed into obstacles), presses (all phases, lured drone, robot, shield, riding through
+  while open), layout rules and full reachability with the housings, steam blocking the view from
+  behind a cloud, charging pads, the Charger (hovering, aiming and locking, charging, crashing into
+  a crate, stunned hits, no double hits, touch damage, shield, destruction, respawn, and a
+  6000-frame fuzz of charges that never ends inside an obstacle or outside the map), and all
+  earlier tests and the 30 000-frame random-play fuzz.
+- Updated `README.md`, the `game.py` docstring, `docs/GAME_PLAN.md` (v7), `docs/WORK_PLAN.md`
+  (v2.10, step 10d) and the screenshot.
+
+**Decisions:**
+- **Belts push the robot only; drones ignore them** — as asked, so a belt is the robot's tool and
+  the drones still follow you onto it, which is exactly how you lure them into a press.
+- **Presses close across the middle of the belt from both sides** — this reads as a hydraulic press
+  from above, and the belt itself decides who arrives in it and when.
+- **The Charger can only be hurt while stunned (or by a press)** — the fight is about baiting its
+  charge next to something solid; the shield keeps you safe but isn't a shortcut.
+- **The aim locks 0.35 s before the charge** — enough time to dash sideways if you're paying attention.
+- **A housing may stand 90 px from other objects** (instead of the usual 120 px): still more than
+  twice the robot's size and wider than the boss.
+- Not tested: real keyboard play, how the new sounds feel on speakers, real fullscreen on Windows.
+
+**Files changed:** `game.py`, `README.md`, `docs/screenshot.png`, `docs/GAME_PLAN.md`,
+`docs/WORK_PLAN.md`, `docs/LOGBOOK.md`
+
+**Commits (by the AI, in the cloud session):** the commits listed in WORK_PLAN step 10d, then
+`docs: update README and plans for the second play test`
+
+**Git actions (student):** pull the new bundle into `feature/difficulty`, push, and merge into `Game` with a Pull Request.

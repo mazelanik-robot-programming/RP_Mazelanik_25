@@ -1,6 +1,6 @@
 # Work Plan
 
-**Version:** v2.9 (2026-10-15) · **Deadline:** game working before class on **Friday 16 October 2026**
+**Version:** v2.10 (2026-10-15) · **Deadline:** game working before class on **Friday 16 October 2026**
 
 A step-by-step route from an empty `game.py` to the delivered project. Follow the steps in order
 and tick each box when it's done. The game design itself is in [GAME_PLAN.md](GAME_PLAN.md).
@@ -24,6 +24,7 @@ and tick each box when it's done. The game design itself is in [GAME_PLAN.md](GA
 | ✓ | 10 | *(optional)* Pause, minimap, polish | `Game` | Thu 15 |
 | ✓ | 10b | *(extra)* Dash, shield, sound, saved best score | `feature/difficulty` | Thu 15 |
 | ✓ | 10c | *(extra)* Bigger window and map, depot and boss, crushers, steam vents | `feature/difficulty` | Thu 15 |
+| ✓ | 10d | *(extra)* Belts and side presses, loading bay, the Charger boss, softer sounds | `feature/difficulty` | Thu 15 |
 | ✓ | 11 | `README.md` and `requirements.txt` | `Game` | Thu 15 |
 | ☐ | 12 | Final test, merge into `main`, demo video, submission | `main` | Fri 16 (morning) |
 
@@ -316,6 +317,30 @@ battery stash guarded by a boss. See logbook entry 018.
 
 ---
 
+## Step 10d — Second play test *(done by the AI in a cloud session)*
+
+**Goal:** the student's second round of changes: softer sounds, a press that looks like a press
+(sideways, on the conveyor belts), walkable belts, steam that drones can't see through, a loading
+bay instead of the walled box, and a real boss fight. See logbook entry 019.
+
+**Test:**
+- [ ] The sounds are soft and short; the steam is a quiet whoosh
+- [ ] Driving onto a belt carries the robot (faster with it, slower against it); drones fly over belts unaffected
+- [ ] On six belts a press slams its jaws together from the sides: green light open, blinking amber before it shuts, red shut
+- [ ] A drone chasing you into a shutting press is destroyed (+25); you lose a life in it (not with the shield)
+- [ ] A drone on the far side of a steam cloud can't see you
+- [ ] The loading bay is an open yard with three charging pads; an empty pad fills its ring and gets a new big battery
+- [ ] The Charger aims (flashing, red lane), then charges; when it crashes into a crate, machine or wall it's stunned (stars) and touching it hits it; 3 hits destroy it (+200)
+- [ ] Touching the Charger when it isn't stunned costs a life
+
+**Commits:** `feat: softer sound design`, `feat: steam clouds block the drones' line of sight`,
+`feat: walkable conveyor belts replace the floor crushers`,
+`feat: add sideways hydraulic presses on six conveyor belts`,
+`fix: move the first press so its housings keep 90 px from the walls`,
+`feat: turn the walled depot into an open loading bay`, `feat: replace the boss with the Charger`
+
+---
+
 ## Step 11 — README and requirements
 
 **Goal:** a README that lets another developer install, run and play the game (brief item F).
@@ -365,3 +390,4 @@ screenshot (Win + Shift + S) and save it over `docs/screenshot.png`.
 | v2.7 | 2026-10-15 | Step 11: the AI generates the first screenshot; the student can replace it. |
 | v2.8 | 2026-10-15 | Steps 1–11 ticked. New step 10b (extras: dash, shield, sound, saved best score) with its tests. |
 | v2.9 | 2026-10-15 | New step 10c (play-test changes) with its tests. |
+| v2.10 | 2026-10-15 | New step 10d (second play test) with its tests. |

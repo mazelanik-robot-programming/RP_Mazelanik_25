@@ -1,6 +1,6 @@
 # Game Plan — *Robo Rescue: Battery Run*
 
-**Version:** v6 (2026-10-15) · **Status:** game complete; v6 adds the big map, depot, boss, crushers and steam vents after the student's play test
+**Version:** v7 (2026-10-15) · **Status:** game complete; v7 (second play test) adds walkable conveyor belts with sideways presses, the loading bay and the Charger boss, and softer sounds
 
 This document describes **what** the game is. **How and when** it gets built, step by step,
 is in [WORK_PLAN.md](WORK_PLAN.md).
@@ -11,7 +11,7 @@ A robot-themed arcade survival game, which suits a Robot Programming course.
 You steer a small **purple maintenance robot** around a **large factory floor**. You collect
 **batteries** scattered across the map and dodge **security drones** that patrol it, chase the robot when they spot it, and search where they lost it. The map is
 bigger than the screen, so the **camera follows the robot**. The floor is not empty: **machines,
-crates, conveyor belts and pillars** block the way, so you have to plan a route, and you can hide
+crates and pillars** block the way, **conveyor belts** carry you along, so you have to plan a route, and you can hide
 behind them. Drones get faster and more numerous as your score goes up. Each drone hit costs a
 life, and after three hits it's game over.
 
@@ -27,10 +27,10 @@ life, and after three hits it's game over.
 |---|---|
 | **Screen** | 1280 × 720 window, fixed size (requirement 11); F11 toggles fullscreen, scaled from the same 1280 × 720 picture. |
 | **Map (world)** | 4000 × 3000 (since v6; was 2400 × 1800), about 3 × 4 screens. Dark factory floor with a tile grid, hazard-striped border walls and a few painted floor markings so you can tell where you are. |
-| **Obstacles** | 24 solid factory objects in a fixed, hand-designed layout: **machines** (large grey blocks with blinking panel lights), **crate stacks** (brown squares), **conveyor belts** (long striped strips) and **pillars** (small concrete squares). They block both the robot and the drones. Details in [section 8.3](#83-obstacles). |
+| **Obstacles** | Solid factory objects in a fixed layout: **machines** (large grey blocks with blinking panel lights), **crate stacks** (brown squares), **pillars** (small concrete squares) and **press housings**. They block both the robot and the drones. Since v7 **conveyor belts** are floor, not obstacles. Details in [section 8.3](#83-obstacles). |
 | **Camera** | Follows the robot **smoothly**: each frame it moves part of the way towards the robot, so it trails slightly behind. It is **clamped to the map edges**, so you never see outside the map. Near a wall, the robot moves off-centre instead. |
 | **HUD** | A dark see-through bar at the top of the screen (not the map): score on the left, level in the middle, lives on the right (lost lives stay as empty outlines). When no battery is on screen, a yellow arrow at the screen edge points to the nearest one. |
-| **Minimap** | Small overview (200 × 150, the map ÷ 20) in the bottom-right corner: obstacles, crushers, vents, batteries, the robot, and a white frame for the part of the map on screen. **Drones (and the boss) only show inside a grey radar frame** 300 px beyond the screen edges, so you can't dodge everything by watching the minimap. M hides or shows it. |
+| **Minimap** | Small overview (200 × 150, the map ÷ 20) in the bottom-right corner: obstacles, belts, vents, the loading bay, batteries, the robot, and a white frame for the part of the map on screen. **Drones (and the boss) only show inside a grey radar frame** 300 px beyond the screen edges, so you can't dodge everything by watching the minimap. M hides or shows it. |
 
 **How the camera works:** every object has a position on the map (world coordinates). The camera
 is a rectangle on the map the size of the screen. Each object is drawn at
@@ -54,18 +54,19 @@ added later as an optional second control mode.
 | Element | Description |
 |---|---|
 | **Player** | Purple robot (rounded square body, eyes, antenna). Can't leave the map or drive through obstacles; it slides along them. |
-| **Obstacles** | Solid machines, crates, conveyors and pillars. They block movement and block the drones' view, so you can hide behind them. |
-| **Batteries** | Yellow items. **8 on the map at once**, placed at random free spots (never inside or touching an obstacle, the depot, a crusher pad or a steam vent) away from the robot. New ones appear at least 400 px from the robot and 300 px from the other batteries. Collecting one gives **+10** (a "+10" floats up) and a new one appears somewhere else. |
+| **Obstacles** | Solid machines, crates, pillars and press housings. They block movement and block the drones' view, so you can hide behind them. |
+| **Batteries** | Yellow items. **8 on the map at once**, placed at random free spots (never inside or touching an obstacle, the loading bay, a belt or a steam vent) away from the robot. New ones appear at least 400 px from the robot and 300 px from the other batteries. Collecting one gives **+10** (a "+10" floats up) and a new one appears somewhere else. |
 | **Drones** | Red quad-rotor drones. They start spread over the map, never close to the robot. Each one has three behaviours: **patrol** — fly straight and bounce off walls and obstacles; **chase** — when the robot is within 350 px and no obstacle blocks the view, fly straight at it (a yellow "!" appears); **search** — when the robot gets away (more than 500 px, or hidden behind an obstacle), fly to where it was last seen and look around for 3 s (a white "?"), then patrol again. Chasing drones are slower than the robot, so you can outrun them. Touching one costs a life, and that drone backs off and ignores the robot for 2 s. |
 | **Lives** | 3. After a hit the robot blinks and is invincible for 1.5 s, so one collision can't take several lives. |
 | **Survival bonus** | **+1** point per second survived. |
 | **Dash** | Space: a burst at 2.6 × the robot's speed for 0.18 s, then 2.5 s to recharge (a bar in the HUD). It goes where the keys point, or where the robot last moved. |
 | **Shield** | A cyan power-up; at most one on the map, appearing 12 s after the last one was used up. Picking it up gives **6 s** of shield (a bubble that blinks when it's about to end, and "Shield N" in the HUD): drones can't hurt the robot, drones that see it **flee**, and any drone it touches is **destroyed for +25** (sparks, screen shake). A destroyed drone is replaced 4 s later, far from the robot. |
 | **Shield streak** | Each drone destroyed during a shield adds 3 s to it (up to 12 s left) and is worth 25 × the streak count (25, 50, 75…). Destroyed drones come back after 12 s. |
-| **Crusher presses** | 8 presses over 120 × 120 floor pads (not solid). Cycle: 2.6 s up, 0.8 s warning (shaking, red light), 0.5 s down, 0.5 s lifting; each one shifted in time. Down, it destroys drones (+25 if the drone was chasing the robot), takes one health from the boss, and costs the robot a life unless shielded. One sits outside each depot door. |
-| **Steam vents** | 8 floor grates; every 9 s a vent puffs a 125 px steam cloud for 5 s. While the robot is inside a cloud no drone (or boss) can see it, so chasers switch to searching. |
-| **Battery depot** | A walled room in the bottom-right corner with a door on the top and on the left. A big green battery (+30) appears every 8 s, up to 3 at a time. |
-| **Boss** | An orange drone, about twice the size, that circles inside the depot and chases the robot near it (205 px/s, slower than the robot) but never beyond an area around the depot. 3 health: each shield ram or crusher slam takes one, throws it back and stuns it for 1.2 s. Destroyed: +200, back after 45 s. Touching it without a shield costs a life. |
+| **Conveyor belts** | 9 belts (100 px wide, 360 px long) in the floor. A belt carries the robot along at 150 px/s: walking with it gives about 410 px/s, against it about 110 px/s. Drones fly over them unaffected. Chevrons sliding along show the direction. |
+| **Presses** | On 6 belts: two jaws in solid housings on both sides slam together across the middle of the belt (sideways). Cycle: 2.2 s open (green light), 0.8 s warning (blinking amber, jaws twitch), 0.1 s slam, 0.4 s shut (red), 0.6 s opening; each press shifted in time. Shut, it destroys drones (+25 if the drone was chasing the robot), takes one health from the boss, and costs the robot a life unless shielded. |
+| **Steam vents** | 8 floor grates; every 9 s a vent puffs a 125 px steam cloud for 5 s. **Drones (and the boss) can't see through a cloud**, so the robot is hidden inside it and also behind it. |
+| **Loading bay** | An open yard in the bottom-right corner (lighter concrete, dashed yellow boundary, painted parking bays) with 3 charging pads: an empty pad shows a ring filling up and gets a big green battery (+30) 8 s after it was emptied. Crates, a machine and a pillar around the edge. |
+| **The Charger (boss)** | An orange drone, about twice the size, that hovers around the bay. When it sees the robot nearby it **aims** for 1 s (flashing, a red lane shows where it will go, locked for the last 0.35 s), then **charges** along the lane at 720 px/s for up to 1100 px. If it crashes into an obstacle or a wall it is **stunned** for 2.2 s (stars): touching it then is a hit. Otherwise touching it costs a life (the shield protects but doesn't hurt it). A press also counts as a hit. 3 hits: +200, back after 45 s. |
 | **Levels** | Every 50 points (level = 1 + score ÷ 50): all drones speed up by 10 % and a new drone joins (10 at the start, up to 24), and "Level N" flashes on screen. Drone speeds never go above 95 % of the robot's speed (247 px/s): the chase speed reaches it at level 5, the patrol speed at level 8, so escaping stays possible. |
 
 ## 5. Controls
@@ -157,7 +158,7 @@ The whole game is one file (assignment requirement), split into clearly marked s
 | Batteries, score | `BATTERY_COUNT = 8` · `BATTERY_SIZE = 32` · `BATTERY_SPACING = 300` · `BATTERY_PULSE_SPEED = 4` · `BATTERY_POINTS = 10` · `SURVIVAL_POINTS_PER_SECOND = 1` · `POPUP_TIME = 1.0` · `POPUP_RISE = 40` · colour `BATTERY_DARK` |
 | HUD | `HUD_HEIGHT = 44` · `HUD_ALPHA = 150` · `ARROW_MARGIN = 34` · `ARROW_SIZE = 14` |
 | Minimap, hit flash | `MINIMAP_SCALE = 1 / 16` · `MINIMAP_MARGIN = 10` · `MINIMAP_ALPHA = 230` · `HIT_FLASH_TIME = 0.3` · `HIT_FLASH_ALPHA = 110` |
-| v6 map features | `RADAR_RANGE = 300` · `SHIELD_KILL_BONUS = 3.0`, `SHIELD_MAX_TIME = 12.0`, `DRONE_RESPAWN_TIME = 12.0` · `DEPOT_AREA`, `DEPOT_INSIDE`, `BIG_BATTERY_POINTS = 30`, `BIG_BATTERY_MAX = 3`, `BIG_BATTERY_INTERVAL = 8.0` · `BOSS_HEALTH = 3`, `BOSS_CHASE_SPEED = 205`, `BOSS_LEASH`, `BOSS_POINTS = 200`, `BOSS_RESPAWN_TIME = 45.0` · `CRUSHERS`, `CRUSHER_SIZE = 120`, `CRUSHER_UP/WARN/DOWN/LIFT_TIME` · `STEAM_VENTS`, `STEAM_RADIUS = 125`, `VENT_IDLE_TIME = 4.0`, `VENT_STEAM_TIME = 5.0` · `NO_SPAWN_ZONES` |
+| v6 map features | `RADAR_RANGE = 300` · `SHIELD_KILL_BONUS = 3.0`, `SHIELD_MAX_TIME = 12.0`, `DRONE_RESPAWN_TIME = 12.0` · `DEPOT_AREA`, `CHARGING_PADS`, `BIG_BATTERY_POINTS = 30`, `BIG_BATTERY_INTERVAL = 8.0` · `BOSS_HEALTH = 3`, `BOSS_AIM_TIME = 1.0`, `BOSS_LOCK_TIME = 0.35`, `BOSS_CHARGE_SPEED = 720`, `BOSS_STUN_TIME = 2.2`, `BOSS_LEASH`, `BOSS_POINTS = 200`, `BOSS_RESPAWN_TIME = 45.0` · `CONVEYORS`, `BELT_SPEED = 150`, `PRESS_BELTS`, `PRESS_OPEN/WARN/CLOSE/SHUT/OPENING_TIME` · `STEAM_VENTS`, `STEAM_RADIUS = 125`, `VENT_IDLE_TIME = 4.0`, `VENT_STEAM_TIME = 5.0` · `NO_SPAWN_ZONES` |
 | Levels | `POINTS_PER_LEVEL = 50` · `LEVEL_SPEED_FACTOR = 1.10` · `DRONE_MAX_SPEED = 0.95 * PLAYER_SPEED` · `DRONE_MAX_COUNT = 24` · `LEVEL_BANNER_TIME = 1.5` |
 
 ### 8.3 Obstacles
@@ -170,7 +171,7 @@ to test. It is a list of tuples at the top of the file, so it's easy to edit.
 |---|---|---|
 | `machine` | 160–240 px blocks | grey box, darker border, small blinking panel lights |
 | `crate` | 80 × 80 (stacks of 1–3) | brown square with a cross of planks |
-| `conveyor` | about 360 × 60 | dark strip with diagonal stripes |
+| `housing` (v7) | 80 × 50 | dark steel block beside a belt, holding a press jaw |
 | `pillar` | 60 × 60 | concrete square with a hazard-stripe base |
 
 **Design rules for the layout**
@@ -298,3 +299,4 @@ All drawing uses pygame shapes and the default font, so there are no asset files
 | v4.4 | 2026-10-15 | Step 10 details: pause with P or Esc (Esc used to do nothing during play) and automatic pause when the window loses focus; minimap with M to hide it; red flash on a hit. |
 | v5 | 2026-10-15 | Extras (student's request to finish the game and make it as good as possible): dash on Space, shield power-up that makes drones flee and lets the robot destroy them (+25), generated sound effects with N to mute, sparks and screen shake, best score saved to `best_score.txt`, round statistics on the game over screen. |
 | v6 | 2026-10-15 | After the student's play test: 1280 × 720 window with F11 fullscreen; minimap radar (drones only near the robot); shield streaks (+3 s and growing points per kill) and 12 s drone respawn; 4000 × 3000 map with a new fixed layout (53 obstacles); battery depot with big batteries guarded by a boss drone; crusher presses; steam vents. |
+| v7 | 2026-10-15 | Second play test: conveyors became walkable belts that carry the robot; floor crushers replaced by sideways presses on six belts; steam clouds block the drones' view; the walled depot became an open loading bay with charging pads; the boss became the Charger (aim, charge, crash, stunned, hit); softer sound design. |

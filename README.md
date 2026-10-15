@@ -4,7 +4,7 @@ A robot-themed arcade survival game made with Python and [pygame](https://www.py
 First assessment of the Robot Programming course, Universidad Carlos III de Madrid — built with
 the help of AI agents (the whole process is in the [logbook](docs/LOGBOOK.md)).
 
-![Robo Rescue: Battery Run — the shielded robot dashing past a crusher towards the depot and its boss](docs/screenshot.png)
+![Robo Rescue: Battery Run — the Charger boss aiming at the robot in the loading bay](docs/screenshot.png)
 
 ## The game
 
@@ -23,13 +23,18 @@ You are a small **purple maintenance robot** on a large factory floor. Collect t
 - Every so often a cyan **shield** appears. While it's on, drones can't hurt you: they flee, and
   any drone you touch is smashed. Every kill adds 3 s to the shield and starts a **streak**:
   25, 50, 75… points. Smashed drones come back 12 s later.
-- **Crusher presses** slam down on a rhythm (they shake with a red light first). Anything under
-  one is crushed: lure a chasing drone under it (+25), but don't get caught yourself.
-- **Steam vents** puff clouds of steam. While you're inside a cloud, drones can't see you.
-- The **battery depot** in the bottom-right corner keeps filling up with big green batteries
-  (+30). It's guarded by an orange **boss drone** that chases you near the depot. It takes three
-  hits (shield rams or crushers) to destroy it (+200). The two crushers outside the depot doors
-  help with that.
+- **Conveyor belts** run across the floor. Drive onto one and it carries you along: faster if you
+  go with it, slower against it. Drones fly over them unaffected.
+- On six belts a **hydraulic press** slams its jaws together across the belt on a steady rhythm.
+  The light on its housings shows when: green is open, blinking amber means it's about to shut,
+  red is shut. A chasing drone caught in it is destroyed (+25), but so are you (unless shielded).
+- **Steam vents** puff clouds of steam. Drones can't see through a cloud, and while you're inside
+  one they can't see you at all.
+- The **loading bay** in the bottom-right corner has three charging pads that keep making big green
+  batteries (+30). It's guarded by **the Charger**, an orange boss drone. When it spots you it
+  flashes and shows a red lane, then charges along it at high speed. Dodge it (dash!) so it slams
+  into a crate, a machine or a wall: it's stunned for 2 s, and touching it then hits it. Three
+  hits destroy it (+200); a press works too.
 - Every **50 points** the level goes up: the drones get faster and a new one joins.
 
 **Scoring:** +10 per battery, +30 per big battery, +25 (and up, in a streak) per drone destroyed,
@@ -81,6 +86,8 @@ so there are no asset files. Without a sound device the game simply runs silentl
 - Break a drone's line of sight behind a machine or crate to shake it off.
 - A dash also gets you out of a tight spot when a drone corners you.
 - Steam plus a dash is the best way to shake off a group of chasing drones.
+- Ride a belt into a press just after it opens, and the drones following you arrive as it shuts.
+- Stand with a crate behind you when the Charger aims, and dash sideways when the lane turns bright.
 
 ## Assignment requirements
 
@@ -88,8 +95,8 @@ so there are no asset files. Without a sound device the game simply runs silentl
 |---|---|---|
 | 2 | Welcome screen | Title screen that waits for any key |
 | 3 | Player control | Arrow keys / WASD to move, Space to dash |
-| 4 | Obstacles / enemies | Solid factory obstacles, moving crusher presses and steam vents; drones that patrol, chase and search on their own; a boss drone |
-| 5 | Collisions | A drone, the boss or a crusher costs a life; with 0 lives the game ends |
+| 4 | Obstacles / enemies | Solid factory obstacles, conveyor belts, hydraulic presses and steam vents; drones that patrol, chase and search on their own; a charging boss drone |
+| 5 | Collisions | A drone, the boss or a press costs a life; with 0 lives the game ends |
 | 6 | Score system | +10 / +30 per battery, +25 and up per drone destroyed, +200 for the boss, +1 per second survived |
 | 7 | Current score | Score, level and lives in the HUD at the top |
 | 8 | End game screen | Final score, best score and stats; R / Enter to play again, Esc / Q to exit |

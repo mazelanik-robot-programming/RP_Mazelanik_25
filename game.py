@@ -8,14 +8,15 @@ robot across a map bigger than the screen.
 Run it with:  python game.py
 
 Features: a purple robot driven with the arrow keys or WASD, with a dash on Space;
-a 4000 x 3000 factory map with machines, crates, conveyors and pillars in the way
-and a camera that follows the robot; security drones that patrol, chase the robot
-when they spot it and search where they lost it; batteries to collect; a shield
-power-up that makes the drones flee and lets the robot smash them in streaks;
-conveyor belts and steam vents; a battery depot guarded by a boss drone; levels
-(every 50 points the drones get faster and one more joins); a HUD, a minimap with a
-short-range radar, pause, generated sound effects, a 1280 x 720 window with F11
-fullscreen, and a best score saved between sessions.
+a 4000 x 3000 factory map with machines, crates and pillars in the way and a camera
+that follows the robot; security drones that patrol, chase the robot when they spot
+it and search where they lost it; batteries to collect; a shield power-up that makes
+the drones flee and lets the robot smash them in streaks; conveyor belts that carry
+the robot, with hydraulic presses slamming across some of them; steam vents whose
+clouds hide the robot; a loading bay with charging pads, guarded by the Charger boss;
+levels (every 50 points the drones get faster and one more joins); a HUD, a minimap
+with a short-range radar, pause, generated sound effects, a 1280 x 720 window with
+F11 fullscreen, and a best score saved between sessions.
 The step-by-step build is in docs/WORK_PLAN.md and docs/LOGBOOK.md.
 """
 
