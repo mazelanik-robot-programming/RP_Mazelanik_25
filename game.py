@@ -139,6 +139,21 @@ BIG_BATTERY_INTERVAL = 8.0       # seconds between new big batteries
 BIG_BATTERY_SPACING = 120        # gap between big batteries
 DEPOT_GREEN = (60, 230, 120)     # colour of the big batteries and the depot floor sign
 
+# The boss: a big drone that guards the depot. It never goes far from it, and it takes several hits
+BOSS_RADIUS = 30
+BOSS_HEALTH = 3                  # shield rams (or crushers) needed to destroy it
+BOSS_GUARD_SPEED = 110           # pixels per second while circling inside the depot
+BOSS_GUARD_RADIUS = 200          # size of that circle
+BOSS_CHASE_SPEED = 205           # slower than the robot (260)
+BOSS_SIGHT = 450                 # it notices the robot this close (if no wall is in the way)...
+BOSS_LEASH = DEPOT_AREA.inflate(700, 700)   # ...but only chases while the robot is inside this area
+BOSS_STUN_TIME = 1.2             # seconds it is dazed (and can't be hurt again) after a hit
+BOSS_KNOCKBACK = 600             # pixels per second it is thrown back when hit
+BOSS_POINTS = 200
+BOSS_RESPAWN_TIME = 45.0         # seconds until a new boss guards the depot
+BOSS_ORANGE = (255, 120, 30)
+BOSS_DARK = (120, 40, 10)
+
 # Spawning
 SPAWN_SAFE_DISTANCE = 400        # drones/batteries never appear this close to the robot
 SPAWN_MARGIN = 20                # gap kept from obstacles when spawning
@@ -315,6 +330,8 @@ SOUND_EFFECTS = {
     "hit":     [(300, 70, 0.32, "square")],
     "shield":  [(440, 440, 0.07, "sine"), (660, 660, 0.07, "sine"), (880, 1320, 0.16, "sine")],
     "smash":   [(500, 60, 0.35, "noise")],
+    "boss":    [(700, 40, 0.7, "noise"), (262, 262, 0.1, "square"), (392, 392, 0.1, "square"),
+                (523, 1046, 0.3, "square")],
     "level":   [(523, 523, 0.08, "square"), (659, 659, 0.08, "square"), (784, 784, 0.08, "square"),
                 (1046, 1046, 0.16, "square")],
     "game over": [(392, 392, 0.16, "square"), (330, 330, 0.16, "square"), (262, 262, 0.16, "square"),
@@ -783,6 +800,7 @@ class Drone:
         self.last_seen = None            # where the robot was when the drone last saw it
         self.search_timer = 0.0
         self.cooldown = 0.0              # > 0 means the drone ignores the robot (just hit it)
+        self.radius = DRONE_RADIUS
         self.set_level(level)
         self.start_patrol()
 
@@ -864,7 +882,7 @@ class Drone:
     def touches(self, rect):
         """True if the drone's circle overlaps rect (uses the point of rect closest to the drone)."""
         closest = (clamp(self.pos.x, rect.left, rect.right), clamp(self.pos.y, rect.top, rect.bottom))
-        return self.pos.distance_squared_to(closest) < DRONE_RADIUS ** 2
+        return self.pos.distance_squared_to(closest) < self.radius ** 2
 
     def draw(self, surface, camera, font):
         """Four spinning rotors, a red body, a sensor eye and "!" (chasing) or "?" (searching)."""
@@ -892,6 +910,77 @@ class Drone:
 # ---------------------------------------------------------------------------
 # Battery
 # ---------------------------------------------------------------------------
+
+class Boss(Drone):
+    """The depot guardian: a big orange drone with BOSS_HEALTH health.
+
+    It circles inside the depot. When the robot comes close (and is inside BOSS_LEASH) it chases
+    it, a bit slower than the robot; when the robot leaves that area it goes back home.
+    A shield ram (or a crusher) takes one health point, throws it back and stuns it for a moment.
+    """
+
+    def __init__(self):
+        home = pygame.Vector2(DEPOT_INSIDE.center)
+        super().__init__(home.x + BOSS_GUARD_RADIUS, home.y)
+        self.home = home
+        self.radius = BOSS_RADIUS
+        self.rect = pygame.Rect(0, 0, 2 * BOSS_RADIUS, 2 * BOSS_RADIUS)
+        self.rect.center = (round(self.pos.x), round(self.pos.y))
+        self.health = BOSS_HEALTH
+        self.guard_angle = 0.0           # where on its circle around the depot it is heading
+        self.stun = 0.0                  # > 0 while dazed after a hit
+        self.knock = pygame.Vector2(0, 0)
+
+    def can_see(self, target, obstacles):
+        if not BOSS_LEASH.collidepoint(target) or self.pos.distance_to(target) > BOSS_SIGHT:
+            return False
+        return not any(obstacle.rect.clipline(self.pos, target) for obstacle in obstacles)
+
+    def update(self, dt, bounds, obstacles, player):
+        """Dazed: drift with the knockback. Otherwise chase the robot if it is near, or guard the depot."""
+        if self.stun > 0:
+            self.stun -= dt
+            move_and_collide(self.pos, self.rect, self.knock * dt, bounds, obstacles)
+            self.knock *= max(0.0, 1 - 4 * dt)
+            return
+        if self.can_see(player.pos, obstacles):
+            self.state = DRONE_CHASE
+            self.fly_towards(player.pos, BOSS_CHASE_SPEED, dt, bounds, obstacles)
+        else:
+            self.state = DRONE_PATROL
+            self.guard_angle += BOSS_GUARD_SPEED / BOSS_GUARD_RADIUS * dt
+            target = self.home + pygame.Vector2(math.cos(self.guard_angle), math.sin(self.guard_angle)) * BOSS_GUARD_RADIUS
+            self.fly_towards(target, BOSS_GUARD_SPEED, dt, bounds, obstacles)
+
+    def damage(self, away_from):
+        """Take one hit, get thrown away from away_from and dazed. Returns True if that destroyed it."""
+        self.health -= 1
+        self.stun = BOSS_STUN_TIME
+        direction = self.pos - away_from
+        self.knock = (direction.normalize() if direction.length_squared() > 0 else random_direction()) * BOSS_KNOCKBACK
+        return self.health <= 0
+
+    def draw(self, surface, camera, font):
+        """A big drone: four large rotors, an orange body that flashes white when hit, and health pips."""
+        centre = pygame.Vector2(camera.to_screen(self.rect).center)
+        spin = pygame.time.get_ticks() / 1000 * ROTOR_SPIN_SPEED
+        for corner in range(4):
+            angle = math.pi / 4 + corner * math.pi / 2
+            rotor = centre + pygame.Vector2(math.cos(angle), math.sin(angle)) * 30
+            pygame.draw.line(surface, MACHINE_DARK, centre, rotor, 8)
+            pygame.draw.circle(surface, ROTOR_GREY, rotor, 14, width=3)
+            blade = pygame.Vector2(math.cos(spin + corner), math.sin(spin + corner)) * 14
+            pygame.draw.line(surface, ROTOR_GREY, rotor - blade, rotor + blade, 3)
+        flashing = self.stun > 0 and pygame.time.get_ticks() // 80 % 2 == 0
+        pygame.draw.circle(surface, WHITE if flashing else BOSS_ORANGE, centre, 24)
+        pygame.draw.circle(surface, BOSS_DARK, centre, 24, width=3)
+        eye = centre + pygame.Vector2(math.cos(self.facing), math.sin(self.facing)) * 9
+        pygame.draw.circle(surface, DRONE_RED if self.state == DRONE_CHASE else HAZARD_YELLOW, eye, 7)
+        for i in range(BOSS_HEALTH):                    # health pips above it
+            pip = pygame.Rect(0, 0, 14, 6)
+            pip.center = (centre.x + (i - (BOSS_HEALTH - 1) / 2) * 18, centre.y - 54)
+            pygame.draw.rect(surface, BOSS_ORANGE if i < self.health else LIGHT_OFF, pip, border_radius=2)
+
 
 class Battery:
     """A battery to collect. pos is its centre; rect is the pickup box.
@@ -1022,6 +1111,9 @@ class Game:
         self.big_batteries = []          # the depot's batteries
         self.big_battery_timer = 0.0     # the first one appears straight away
         self.big_batteries_collected = 0
+        self.boss = Boss()
+        self.boss_respawn_timer = 0.0    # > 0 while the depot waits for a new boss
+        self.bosses_destroyed = 0
 
     def spawn_battery(self):
         """A new battery at a free spot away from the robot, and not bunched up with the others."""
@@ -1105,6 +1197,7 @@ class Game:
             return
         self.collect_batteries()
         self.update_depot(dt)
+        self.update_boss(dt)
         self.update_shield(dt)
         self.update_effects(dt)
 
@@ -1143,6 +1236,37 @@ class Game:
                 self.popups.append([battery.pos.copy(), POPUP_TIME, f"+{battery.points}", DEPOT_GREEN])
                 self.spawn_particles(battery.pos, DEPOT_GREEN, 18, 200)
                 self.sounds.play("battery")
+
+    def update_boss(self, dt):
+        """Move the boss; after it is destroyed, a new one arrives BOSS_RESPAWN_TIME seconds later
+        (but not while the robot is right next to its starting point)."""
+        if self.boss is None:
+            self.boss_respawn_timer -= dt
+            if self.boss_respawn_timer <= 0 and self.player.pos.distance_to(DEPOT_INSIDE.center) > 2 * BOSS_GUARD_RADIUS:
+                self.boss = Boss()
+            return
+        self.boss.update(dt, self.bounds, self.obstacles, self.player)
+
+    def damage_boss(self, away_from):
+        """One hit on the boss (from a shield ram or a crusher); destroying it gives BOSS_POINTS."""
+        boss = self.boss
+        if boss.stun > 0:                                # still dazed from the last hit: no damage
+            return
+        if not boss.damage(away_from):
+            self.spawn_particles(boss.pos, BOSS_ORANGE, 14, 250)
+            self.shake_timer = SHAKE_TIME
+            self.sounds.play("smash")
+            return
+        self.boss = None
+        self.boss_respawn_timer = BOSS_RESPAWN_TIME
+        self.bosses_destroyed += 1
+        self.score += BOSS_POINTS
+        self.popups.append([boss.pos.copy(), POPUP_TIME * 2, f"+{BOSS_POINTS}  GUARDIAN DOWN", BOSS_ORANGE])
+        self.spawn_particles(boss.pos, BOSS_ORANGE, 40, 420)
+        self.spawn_particles(boss.pos, HAZARD_YELLOW, 25, 300)
+        self.spawn_particles(boss.pos, WHITE, 15, 200)
+        self.shake_timer = SHAKE_TIME * 2
+        self.sounds.play("boss")
 
     def update_shield(self, dt):
         """Place a new shield pickup after a while without one, and let the robot pick it up."""
@@ -1235,13 +1359,26 @@ class Game:
                 self.destroy_drone(drone)
             elif self.player.hit():
                 drone.back_off(self.player.pos)
-                self.hit_flash_timer = HIT_FLASH_TIME
-                self.shake_timer = SHAKE_TIME
-                self.spawn_particles(self.player.pos, PURPLE_LIGHT, 14)
-                self.sounds.play("hit")
-                if self.player.lives == 0:
-                    self.end_round()
+                self.robot_hurt()
                 return                                  # at most one hit per frame
+
+        boss = self.boss
+        if boss is not None and boss.touches(self.player.rect):
+            if self.player.shield_timer > 0:
+                self.damage_boss(self.player.pos)
+            elif boss.stun <= 0 and self.player.hit():
+                boss.stun = BOSS_STUN_TIME / 2           # it pauses for a moment, so you can get away
+                boss.knock = pygame.Vector2(0, 0)
+                self.robot_hurt()
+
+    def robot_hurt(self):
+        """The robot just lost a life: flash, shake, sparks, sound, and game over at 0 lives."""
+        self.hit_flash_timer = HIT_FLASH_TIME
+        self.shake_timer = SHAKE_TIME
+        self.spawn_particles(self.player.pos, PURPLE_LIGHT, 14)
+        self.sounds.play("hit")
+        if self.player.lives == 0:
+            self.end_round()
 
     def end_round(self):
         """The last life is gone: remember (and save) the best score and show the game over screen."""
@@ -1306,6 +1443,8 @@ class Game:
         for drone in self.drones:
             if radar.collidepoint(drone.pos):
                 pygame.draw.circle(self.screen, DRONE_RED, to_minimap(drone.pos), 2)
+        if self.boss is not None and radar.collidepoint(self.boss.pos):
+            pygame.draw.circle(self.screen, BOSS_ORANGE, to_minimap(self.boss.pos), 4)
         pygame.draw.circle(self.screen, PURPLE_LIGHT, to_minimap(self.player.pos), 3)
         pygame.draw.rect(self.screen, TEXT_GREY, area, 1)
 
@@ -1331,15 +1470,16 @@ class Game:
             self.shield.draw(self.screen, self.camera)
         if self.state != STATE_GAME_OVER:               # the robot is gone once the round is lost
             self.player.draw(self.screen, self.camera)
-        for drone in self.drones:                       # drones fly, so they go on top
-            if self.camera.can_see(drone.rect.inflate(20, 80)):   # room for rotors and the "!"
+        for drone in self.drones + ([self.boss] if self.boss else []):   # drones fly, so they go on top
+            if self.camera.can_see(drone.rect.inflate(40, 100)):  # room for rotors and the "!"
                 drone.draw(self.screen, self.camera, self.text_font)
         for position, _, time_left, colour in self.particles:
             pygame.draw.circle(self.screen, colour, self.camera.to_screen(position), 1 + 3 * time_left / PARTICLE_TIME)
         for position, time_left, text, colour in self.popups:   # "+10" floats up and fades out
             image = self.text_font.render(text, True, colour)
-            image.set_alpha(round(255 * time_left / POPUP_TIME))
-            rise = POPUP_RISE * (1 - time_left / POPUP_TIME)
+            fade = min(1.0, time_left / POPUP_TIME)       # long popups stay still, then fade like the rest
+            image.set_alpha(round(255 * fade))
+            rise = POPUP_RISE * (1 - fade)
             self.screen.blit(image, image.get_rect(center=self.camera.to_screen(position) - (0, 30 + rise)))
 
     def draw_hud(self):
@@ -1452,7 +1592,8 @@ class Game:
             self.draw_text(f"Best {self.best_score}", self.text_font, TEXT_GREY, (middle, 305))
         minutes, seconds = divmod(int(self.time_survived), 60)
         self.draw_text(f"Level {self.level}      Time {minutes}:{seconds:02d}", self.text_font, TEXT_GREY, (middle, 365))
-        self.draw_text(f"Batteries {self.batteries_collected + self.big_batteries_collected}      Drones smashed {self.drones_destroyed}",
+        self.draw_text(f"Batteries {self.batteries_collected + self.big_batteries_collected}      Drones smashed {self.drones_destroyed}"
+                       + (f"      Guardians {self.bosses_destroyed}" if self.bosses_destroyed else ""),
                        self.text_font, TEXT_GREY, (middle, 405))
         self.draw_text("R or Enter: play again", self.text_font, WHITE, (middle, 540))
         self.draw_text("Esc or Q: exit", self.text_font, WHITE, (middle, 590))
