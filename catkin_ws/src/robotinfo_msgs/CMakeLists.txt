@@ -19,6 +19,8 @@ add_message_files(
 add_service_files(
   FILES
   GetLocation.srv
+  GetUserScore.srv
+  SetGameDifficulty.srv
 )
 
 

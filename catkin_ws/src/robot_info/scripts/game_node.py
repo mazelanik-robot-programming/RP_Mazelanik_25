@@ -10,6 +10,13 @@ The main node of the game. It owns the pygame window and runs the game logic in 
   Phase 3 (Final)    the last life is lost: calculates the final score and publishes it on
                      /result_information (std_msgs/Int64) for result_game_node.
 
+Part II adds:
+  Services    /user_score (GetUserScore): a user's last final score as a % of the best score.
+              /difficulty (SetGameDifficulty): "easy", "medium" or "hard"; only in phase1.
+  Parameters  ~user_name (string), ~change_player_color (int: 1 red, 2 purple, 3 blue; can be
+              changed at any time, e.g. rosparam set /game_node/change_player_color 3) and
+              ~screen_param (string: phase1, phase2 or phase3).
+
 The game itself is the one from the first assignment (the Game branch, game.py): you steer a small
 purple maintenance robot around a large factory floor, collect batteries and dodge security drones.
 The only gameplay change is where the input comes from: the keyboard is read by control_node, so
@@ -23,6 +30,7 @@ import math
 import os
 import queue
 import random
+import threading
 import time
 
 import pygame
@@ -30,6 +38,8 @@ import rospy
 from std_msgs.msg import Int64, String
 
 from robotinfo_msgs.msg import GameUserMsg
+from robotinfo_msgs.srv import (GetUserScore, GetUserScoreResponse,
+                                SetGameDifficulty, SetGameDifficultyResponse)
 
 
 # ---------------------------------------------------------------------------
@@ -57,6 +67,17 @@ STATE_PAUSED = "paused"
 USER_TOPIC = "/user_information"         # robotinfo_msgs/GameUserMsg from info_user_node
 CONTROL_TOPIC = "/keyboard_control"      # std_msgs/String from control_node
 RESULT_TOPIC = "/result_information"     # std_msgs/Int64 to result_game_node
+SCORE_SERVICE = "/user_score"            # GetUserScore: result_game_node asks for a user's score (%)
+DIFFICULTY_SERVICE = "/difficulty"       # SetGameDifficulty: info_user_node sets the difficulty
+# The node's parameters (private: /game_node/user_name, ...)
+PARAM_USER_NAME = "~user_name"
+PARAM_PLAYER_COLOR = "~change_player_color"
+PARAM_SCREEN = "~screen_param"
+PARAM_CHECK_PERIOD = 0.5                 # seconds between checks of ~change_player_color
+# The three phases of the assignment (the value of ~screen_param): Welcome, Game (also paused), Final
+PHASE_OF_STATE = {STATE_WELCOME: "phase1", STATE_PLAYING: "phase2",
+                  STATE_PAUSED: "phase2", STATE_GAME_OVER: "phase3"}
+UNKNOWN_USER_SCORE = -1                  # /user_score answer for a user without a finished round
 # Commands control_node sends on /keyboard_control (descriptive strings in capital letters)
 DIRECTION_COMMANDS = {"UP": (0, -1), "DOWN": (0, 1), "LEFT": (-1, 0), "RIGHT": (1, 0)}
 # A terminal only reports key presses (no releases): a held arrow key arrives as one press,
@@ -83,6 +104,12 @@ MARKING_WIDTH = 6                # width of the painted lines on the floor
 # Colours (R, G, B)
 PURPLE = (128, 0, 200)           # the player robot
 PURPLE_LIGHT = (190, 120, 245)   # robot trim: outline and antenna
+# ~change_player_color: value -> (body, trim) of the robot
+PLAYER_COLOURS = {1: ((205, 30, 50), (255, 130, 140)),     # red
+                  2: (PURPLE, PURPLE_LIGHT),                # purple (the default)
+                  3: ((30, 80, 220), (120, 170, 255))}      # blue
+PLAYER_COLOUR_NAMES = {1: "red", 2: "purple", 3: "blue"}
+DEFAULT_PLAYER_COLOUR = 2
 FLOOR = (30, 32, 40)
 GRID = (42, 45, 56)
 WALL = (70, 74, 88)
@@ -132,7 +159,7 @@ BLINK_PERIOD = 600               # milliseconds between machine lights switching
 DRONE_RADIUS = 16                # touching distance (and half the size of its collision box)
 DRONE_SPEED = 150                # pixels per second while patrolling or searching
 DRONE_CHASE_SPEED = 185          # while chasing; slower than the robot, so you can always escape
-DRONE_START_COUNT = 10
+DRONE_START_COUNT = 10           # (medium; see DIFFICULTIES)
 CHASE_RANGE = 350                # a drone notices the robot this close, if no obstacle blocks its view
 LOSE_RANGE = 500                 # a chasing drone loses the robot beyond this distance
 SEARCH_TIME = 3.0                # seconds a drone searches where it last saw the robot
@@ -255,6 +282,11 @@ SHIELD_HUD_X = SCREEN_WIDTH // 2 + 110              # where "Shield N" shows whi
 
 # Levels
 POINTS_PER_LEVEL = 50
+# /difficulty: drones at the start of a round, and how fast they are (x the normal speed)
+DIFFICULTIES = {"easy": {"drones": 6, "speed": 0.85},
+                "medium": {"drones": DRONE_START_COUNT, "speed": 1.0},
+                "hard": {"drones": 14, "speed": 1.15}}
+DEFAULT_DIFFICULTY = "medium"
 LEVEL_SPEED_FACTOR = 1.10        # drones get 10% faster each level...
 DRONE_MAX_SPEED = 0.95 * PLAYER_SPEED   # ...but never faster than this, so you can still escape
 DRONE_MAX_COUNT = 24             # one drone joins per level, up to this many
@@ -932,6 +964,11 @@ class Player:
         self.trail = []                  # afterimages left by a dash: [world position, seconds left]
         self.shield_timer = 0.0          # > 0 while the shield is on
         self.hidden = False              # True while inside a steam cloud: drones can't see it
+        self.colour, self.trim = PURPLE, PURPLE_LIGHT   # body and outline (~change_player_color)
+
+    def set_colour(self, value):
+        """Use the colours of a ~change_player_color value (1 red, 2 purple, 3 blue)."""
+        self.colour, self.trim = PLAYER_COLOURS[value]
 
     def update(self, dt, direction, bounds, obstacles):
         """Move in direction (length 1, or (0, 0) to stand still; it comes from /keyboard_control),
@@ -987,13 +1024,13 @@ class Player:
         self.facing = (self.facing + clamp(difference, -max_step, max_step)) % math.tau
 
     def draw(self, surface, camera):
-        """Draw the robot: antenna, rounded purple body, then eyes looking ahead.
+        """Draw the robot: antenna, rounded body (purple by default), then eyes looking ahead.
 
         While invincible after a hit, it blinks: every other INVINCIBLE_BLINK ms it isn't drawn.
         """
         for position, time_left in self.trail:      # dash afterimages, fading out
             ghost = pygame.Surface((PLAYER_SIZE, PLAYER_SIZE), pygame.SRCALPHA)
-            pygame.draw.rect(ghost, PURPLE + (round(120 * time_left / DASH_TRAIL_TIME),),
+            pygame.draw.rect(ghost, self.colour + (round(120 * time_left / DASH_TRAIL_TIME),),
                              ghost.get_rect(), border_radius=8)
             surface.blit(ghost, ghost.get_rect(center=camera.to_screen(position)))
         if self.invincible_timer > 0 and pygame.time.get_ticks() // INVINCIBLE_BLINK % 2:
@@ -1005,11 +1042,11 @@ class Player:
 
         # Antenna first, so the body covers its start and it seems to grow out of the edge.
         tip = centre + forward * (PLAYER_SIZE / 2 + 10)
-        pygame.draw.line(surface, PURPLE_LIGHT, centre, tip, 3)
-        pygame.draw.circle(surface, PURPLE_LIGHT, tip, 4)
+        pygame.draw.line(surface, self.trim, centre, tip, 3)
+        pygame.draw.circle(surface, self.trim, tip, 4)
 
-        pygame.draw.rect(surface, PURPLE, body, border_radius=8)
-        pygame.draw.rect(surface, PURPLE_LIGHT, body, width=2, border_radius=8)
+        pygame.draw.rect(surface, self.colour, body, border_radius=8)
+        pygame.draw.rect(surface, self.trim, body, width=2, border_radius=8)
 
         for eye_side in (-1, 1):
             eye = centre + forward * 4 + side * (9 * eye_side)
@@ -1039,7 +1076,8 @@ class Drone:
             last seen and look around for SEARCH_TIME seconds, then go back to patrolling.
     """
 
-    def __init__(self, x, y, level=1):
+    def __init__(self, x, y, level=1, speed_factor=1.0):
+        self.speed_factor = speed_factor # from the difficulty
         self.pos = pygame.Vector2(x, y)
         self.rect = pygame.Rect(0, 0, 2 * DRONE_RADIUS, 2 * DRONE_RADIUS)
         self.rect.center = (round(x), round(y))
@@ -1052,7 +1090,7 @@ class Drone:
 
     def set_level(self, level):
         """Speed for this level: LEVEL_SPEED_FACTOR faster per level, never above DRONE_MAX_SPEED."""
-        factor = LEVEL_SPEED_FACTOR ** (level - 1)
+        factor = LEVEL_SPEED_FACTOR ** (level - 1) * self.speed_factor
         self.patrol_speed = min(DRONE_SPEED * factor, DRONE_MAX_SPEED)
         self.chase_speed = min(DRONE_CHASE_SPEED * factor, DRONE_MAX_SPEED)
 
@@ -1387,6 +1425,21 @@ class GameNode:
         self.commands = queue.Queue()    # commands from /keyboard_control, not handled yet
         self.held = {}                   # direction command -> time (s) until it counts as released
         self.score_published = False     # phase 3 publishes the final score only once per round
+        self.final_scores = {}           # username -> final score of their last round (for /user_score)
+        self.lock = threading.Lock()     # /difficulty (a service thread) vs. the phase changes (main loop)
+        self.difficulty = DEFAULT_DIFFICULTY
+        self.state = STATE_WELCOME
+
+        # Parameters: keep a value set beforehand (e.g. by the launch file), else create it.
+        rospy.set_param(PARAM_USER_NAME, rospy.get_param(PARAM_USER_NAME, ""))
+        self.player_colour = DEFAULT_PLAYER_COLOUR
+        self.read_player_colour()
+        rospy.set_param(PARAM_PLAYER_COLOR, self.player_colour)
+        rospy.set_param(PARAM_SCREEN, PHASE_OF_STATE[STATE_WELCOME])
+        self.param_timer = rospy.Timer(rospy.Duration(PARAM_CHECK_PERIOD), lambda event: self.read_player_colour())
+
+        self.score_service = rospy.Service(SCORE_SERVICE, GetUserScore, self.handle_user_score)
+        self.difficulty_service = rospy.Service(DIFFICULTY_SERVICE, SetGameDifficulty, self.handle_difficulty)
         self.result_publisher = rospy.Publisher(RESULT_TOPIC, Int64, queue_size=10, latch=True)
         self.user_subscriber = rospy.Subscriber(USER_TOPIC, GameUserMsg, self.user_callback, queue_size=10)
         self.control_subscriber = rospy.Subscriber(CONTROL_TOPIC, String, self.control_callback, queue_size=100)
@@ -1432,7 +1485,7 @@ class GameNode:
         self.minimap.set_alpha(MINIMAP_ALPHA)
         self.show_minimap = True         # MAP switches it on and off (kept between rounds)
         self.reset()
-        self.state = STATE_WELCOME
+        self.set_state(STATE_WELCOME)
         rospy.loginfo("Welcome phase started. Waiting for the player's data on %s.", USER_TOPIC)
 
     def reset(self):
@@ -1455,7 +1508,8 @@ class GameNode:
         self.player = Player(WORLD_WIDTH / 2, WORLD_HEIGHT / 2)
         self.camera = Camera()
         self.camera.snap(self.player.pos)
-        self.drones = [self.spawn_drone() for _ in range(DRONE_START_COUNT)]
+        self.drones = [self.spawn_drone() for _ in range(DIFFICULTIES[self.difficulty]["drones"])]
+        self.player.set_colour(self.player_colour)
         self.batteries = []
         for _ in range(BATTERY_COUNT):
             self.batteries.append(self.spawn_battery())
@@ -1480,7 +1534,7 @@ class GameNode:
         """A new drone at a random free spot, far enough from the robot not to notice it at once."""
         spot = random_free_position(2 * DRONE_RADIUS, self.obstacles, self.bounds,
                                     self.player.pos, SPAWN_SAFE_DISTANCE)
-        return Drone(spot.x, spot.y, self.level)
+        return Drone(spot.x, spot.y, self.level, DIFFICULTIES[self.difficulty]["speed"])
 
     # ----- ROS callbacks (run in rospy's threads: only store what arrived) -----
 
@@ -1488,6 +1542,52 @@ class GameNode:
         """/user_information: the player's data from info_user_node."""
         rospy.loginfo("Player data received: name '%s', username '%s', age %d.", msg.name, msg.username, msg.age)
         self.user = msg
+        rospy.set_param(PARAM_USER_NAME, msg.username)
+
+    def handle_user_score(self, req):
+        """/user_score: the last final score of req.username as a % of the best score (rounded),
+        or UNKNOWN_USER_SCORE (-1) if that user hasn't finished a round yet."""
+        score = self.final_scores.get(req.username)
+        if score is None:
+            rospy.logwarn("/user_score: no finished round for user '%s'.", req.username)
+            return GetUserScoreResponse(score=UNKNOWN_USER_SCORE)
+        percent = round(100 * score / self.best_score) if self.best_score > 0 else 0
+        rospy.loginfo("/user_score: '%s' scored %d, %d%% of the best score %d.",
+                      req.username, score, percent, self.best_score)
+        return GetUserScoreResponse(score=percent)
+
+    def handle_difficulty(self, req):
+        """/difficulty: change the difficulty to easy, medium or hard; only allowed in phase1."""
+        level = req.change_difficulty.strip().lower()
+        with self.lock:
+            if self.state != STATE_WELCOME:
+                rospy.logwarn("/difficulty '%s' refused: the game is in %s, not phase1.",
+                              level, PHASE_OF_STATE[self.state])
+                return SetGameDifficultyResponse(success=False)
+            if level not in DIFFICULTIES:
+                rospy.logwarn("/difficulty '%s' refused: use easy, medium or hard.", level)
+                return SetGameDifficultyResponse(success=False)
+            self.difficulty = level
+        rospy.loginfo("Difficulty set to %s.", level)
+        return SetGameDifficultyResponse(success=True)
+
+    def read_player_colour(self):
+        """Apply ~change_player_color if it holds a valid value (called every PARAM_CHECK_PERIOD s)."""
+        value = rospy.get_param(PARAM_PLAYER_COLOR, self.player_colour)
+        if value == self.player_colour:
+            return
+        if value not in PLAYER_COLOURS:
+            rospy.logwarn_throttle(10, "change_player_color must be 1 (red), 2 (purple) or 3 (blue), not %r." % (value,))
+            return
+        self.player_colour = value
+        if hasattr(self, "player"):
+            self.player.set_colour(value)
+        rospy.loginfo("Player colour changed to %s.", PLAYER_COLOUR_NAMES[value])
+
+    def set_state(self, state):
+        """Switch the game state and keep ~screen_param on the matching phase."""
+        self.state = state
+        rospy.set_param(PARAM_SCREEN, PHASE_OF_STATE[state])
 
     def control_callback(self, msg):
         """/keyboard_control: one command from control_node, handled by the main loop."""
@@ -1555,11 +1655,12 @@ class GameNode:
 
     def start_round(self):
         """Phase 2 starts: a fresh round."""
-        self.reset()
-        self.held = {}
-        self.score_published = False
-        self.state = STATE_PLAYING
-        rospy.loginfo("Game phase started.")
+        with self.lock:                  # /difficulty can't change it while the round is set up
+            self.reset()
+            self.held = {}
+            self.score_published = False
+            self.set_state(STATE_PLAYING)
+        rospy.loginfo("Game phase started (%s).", self.difficulty)
 
     # ----- The three phases -----
 
@@ -1583,7 +1684,7 @@ class GameNode:
                 if self.state == STATE_PLAYING:
                     self.hold(command)
             elif command == "PAUSE":
-                self.state = STATE_PAUSED if self.state == STATE_PLAYING else STATE_PLAYING
+                self.set_state(STATE_PAUSED if self.state == STATE_PLAYING else STATE_PLAYING)
                 self.held = {}
                 rospy.loginfo("Game %s.", "paused" if self.state == STATE_PAUSED else "resumed")
             elif command == "DASH" and self.state == STATE_PLAYING:
@@ -1598,11 +1699,14 @@ class GameNode:
         if self.state == STATE_PLAYING:
             self.update_world(dt)
         if self.state == STATE_GAME_OVER:
+            self.set_state(STATE_GAME_OVER)          # end_round set it: update ~screen_param too
             rospy.loginfo("Final phase reached, calculating score.")
 
     def final_phase(self):
         """Phase 3: publish the final score once, then wait for START (play again) or QUIT."""
         if not self.score_published:
+            if self.user is not None:
+                self.final_scores[self.user.username] = self.score
             self.result_publisher.publish(Int64(data=self.score))
             self.score_published = True
             rospy.loginfo("Final score %d published on %s.", self.score, RESULT_TOPIC)
@@ -1861,7 +1965,7 @@ class GameNode:
         """The robot just lost a life: flash, shake, sparks, sound, and game over at 0 lives."""
         self.hit_flash_timer = HIT_FLASH_TIME
         self.shake_timer = SHAKE_TIME
-        self.spawn_particles(self.player.pos, PURPLE_LIGHT, 14)
+        self.spawn_particles(self.player.pos, self.player.trim, 14)
         self.sounds.play("hit")
         if self.player.lives == 0:
             self.end_round()
@@ -1895,6 +1999,9 @@ class GameNode:
                 self.draw_pause()
         elif self.state == STATE_GAME_OVER:
             self.draw_game_over()
+        # ~screen_param, so the phase can be seen on screen too
+        self.draw_text(f"{PHASE_OF_STATE[self.state]}  -  {self.difficulty}", self.text_font, TEXT_GREY,
+                       (16, SCREEN_HEIGHT - 22), anchor="midleft")
         pygame.display.flip()
 
     def draw_hit_flash(self):
@@ -1931,7 +2038,7 @@ class GameNode:
                 pygame.draw.circle(self.screen, DRONE_RED, to_minimap(drone.pos), 2)
         if self.boss is not None and radar.collidepoint(self.boss.pos):
             pygame.draw.circle(self.screen, BOSS_ORANGE, to_minimap(self.boss.pos), 4)
-        pygame.draw.circle(self.screen, PURPLE_LIGHT, to_minimap(self.player.pos), 3)
+        pygame.draw.circle(self.screen, self.player.trim, to_minimap(self.player.pos), 3)
         pygame.draw.rect(self.screen, TEXT_GREY, area, 1)
 
     def draw_pause(self):
@@ -2021,16 +2128,16 @@ class GameNode:
         for i in range(PLAYER_LIVES):
             slot = pygame.Rect(first_slot_x + i * 28, middle_y - 10, 20, 20)
             if i < self.player.lives:
-                pygame.draw.rect(self.screen, PURPLE, slot, border_radius=4)
-            pygame.draw.rect(self.screen, PURPLE_LIGHT, slot, width=2, border_radius=4)
+                pygame.draw.rect(self.screen, self.player.colour, slot, border_radius=4)
+            pygame.draw.rect(self.screen, self.player.trim, slot, width=2, border_radius=4)
 
     def draw_dash_meter(self, middle_y):
         """A small bar in the HUD that fills up while the dash recharges; bright when it's ready."""
         label = self.draw_text("Dash", self.text_font, TEXT_GREY, (DASH_METER_X, middle_y), anchor="midleft")
         bar = pygame.Rect(label.right + 8, middle_y - 6, DASH_METER_WIDTH, 12)
         ready = 1 - self.player.dash_cooldown / DASH_COOLDOWN
-        pygame.draw.rect(self.screen, PURPLE, (bar.x, bar.y, round(bar.width * ready), bar.height), border_radius=3)
-        pygame.draw.rect(self.screen, PURPLE_LIGHT if ready >= 1 else TEXT_GREY, bar, width=2, border_radius=3)
+        pygame.draw.rect(self.screen, self.player.colour, (bar.x, bar.y, round(bar.width * ready), bar.height), border_radius=3)
+        pygame.draw.rect(self.screen, self.player.trim if ready >= 1 else TEXT_GREY, bar, width=2, border_radius=3)
 
     def draw_level_banner(self):
         """After a level up, "Level N" shows below the HUD for a moment and fades out."""
@@ -2102,6 +2209,8 @@ class GameNode:
                            self.text_font, TEXT_GREY, (middle, 350))
         if self.best_score > 0:
             self.draw_text(f"Best score {self.best_score}", self.text_font, TEXT_GREY, (middle, 395))
+        self.draw_text(f"Difficulty: {self.difficulty} (/difficulty service)", self.text_font, BATTERY_YELLOW,
+                       (SCREEN_WIDTH - 16, 60), anchor="midright")
         self.draw_text("Collect batteries and dodge the security drones.", self.text_font, WHITE, (middle, 450))
         self.draw_text("Smash them with a shield, lure them into the presses, hide in the steam.",
                        self.text_font, SHIELD_CYAN, (middle, 488))
