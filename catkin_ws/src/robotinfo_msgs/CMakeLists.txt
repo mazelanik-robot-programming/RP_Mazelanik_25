@@ -14,6 +14,12 @@ add_message_files(
   RobotInfo.msg
 )
 
+## Declare the .srv files in srv/ that belong to this package
+add_service_files(
+  FILES
+  GetLocation.srv
+)
+
 ## Generate the language bindings (Python, C++, ...) for the declared files
 generate_messages(
   DEPENDENCIES
