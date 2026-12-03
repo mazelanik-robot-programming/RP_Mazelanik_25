@@ -1,0 +1,8 @@
+<launch>
+
+    <node pkg="robot_info" type="publisher_node.py" name="robot_info_publisher" output="screen">
+    </node>
+    <node pkg="robot_info" type="server_node.py" name="robot_info_server" output="screen"/>
+    <node pkg="robot_info" type="subscriber_node.py" name="robot_info_subscriber" output="screen"/>
+    <node pkg="robot_info" type="client_node.py" name="robot_info_client" output="screen"/>
+</launch>
