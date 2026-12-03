@@ -1,0 +1,5 @@
+# catkin_make output
+build/
+devel/
+install/
+logs/
