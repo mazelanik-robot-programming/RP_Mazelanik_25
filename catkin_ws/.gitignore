@@ -1,0 +1,5 @@
+# catkin_make output: rebuilt locally, never committed
+build/
+devel/
+install/
+logs/
