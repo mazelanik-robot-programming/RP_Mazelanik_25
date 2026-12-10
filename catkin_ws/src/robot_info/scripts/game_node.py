@@ -6,7 +6,8 @@ The main node of the game. It owns the pygame window and runs the game logic in 
   Phase 1 (Welcome)  waits for the player's data on /user_information (robotinfo_msgs/GameUserMsg)
                      and greets the player by name.
   Phase 2 (Game)     moves the purple robot with the commands control_node publishes on
-                     /keyboard_control (std_msgs/String: UP, DOWN, LEFT, RIGHT, DASH, ...).
+                     /keyboard_control (std_msgs/String: UP, DOWN, LEFT, RIGHT when a key
+                     goes down, RELEASE_UP ... when it comes up, DASH, ...).
   Phase 3 (Final)    the last life is lost: calculates the final score and publishes it on
                      /result_information (std_msgs/Int64) for result_game_node.
 
@@ -31,7 +32,6 @@ import os
 import queue
 import random
 import threading
-import time
 
 import pygame
 import rospy
@@ -80,12 +80,8 @@ PHASE_OF_STATE = {STATE_WELCOME: "phase1", STATE_PLAYING: "phase2",
 UNKNOWN_USER_SCORE = -1                  # /user_score answer for a user without a finished round
 # Commands control_node sends on /keyboard_control (descriptive strings in capital letters)
 DIRECTION_COMMANDS = {"UP": (0, -1), "DOWN": (0, 1), "LEFT": (-1, 0), "RIGHT": (1, 0)}
-# A terminal only reports key presses (no releases): a held arrow key arrives as one press,
-# a pause (the keyboard's repeat delay, about 0.5 s) and then a quick stream of repeats.
-# So a direction stays "held" for KEY_FIRST_HOLD seconds after a new press, and every repeat
-# keeps it held for KEY_REPEAT_HOLD more. Releasing the key stops the robot right after that.
-KEY_FIRST_HOLD = 0.6
-KEY_REPEAT_HOLD = 0.15
+# control_node sends UP/DOWN/LEFT/RIGHT when a key goes down and RELEASE_UP etc. when it comes up
+RELEASE_PREFIX = "RELEASE_"
 
 # Text and screens
 TITLE_FONT_SIZE = 140
@@ -1423,7 +1419,7 @@ class GameNode:
         rospy.init_node("game_node")
         self.user = None                 # the last GameUserMsg received (phase 1)
         self.commands = queue.Queue()    # commands from /keyboard_control, not handled yet
-        self.held = {}                   # direction command -> time (s) until it counts as released
+        self.held = set()                # directions whose key is held down right now, e.g. {"UP", "RIGHT"}
         self.score_published = False     # phase 3 publishes the final score only once per round
         self.final_scores = {}           # username -> final score of their last round (for /user_score)
         self.lock = threading.Lock()     # /difficulty (a service thread) vs. the phase changes (main loop)
@@ -1634,21 +1630,18 @@ class GameNode:
             except queue.Empty:
                 return commands
 
-    def hold(self, command):
-        """A direction command: the arrow key is (still) pressed. See KEY_FIRST_HOLD."""
-        now = time.monotonic()
-        if self.held.get(command, 0.0) > now:            # a repeat of a key that is held
-            self.held[command] = now + KEY_REPEAT_HOLD
-        else:                                            # a new press: replaces the other keys
-            self.held = {command: now + KEY_FIRST_HOLD}
+    def update_held(self, command):
+        """Keep self.held up to date: a direction is held from its press until its RELEASE_."""
+        if command in DIRECTION_COMMANDS:
+            self.held.add(command)
+        elif command.startswith(RELEASE_PREFIX):
+            self.held.discard(command[len(RELEASE_PREFIX):])
 
     def held_direction(self):
-        """Where the held arrow keys point: length 1, or (0, 0) if none is held."""
-        now = time.monotonic()
+        """Where the held keys point: length 1, or (0, 0) if none is held (or they cancel out)."""
         direction = pygame.Vector2(0, 0)
-        for command, until in self.held.items():
-            if until > now:
-                direction += DIRECTION_COMMANDS[command]
+        for command in self.held:
+            direction += DIRECTION_COMMANDS[command]
         if direction.length_squared() > 0:
             direction.normalize_ip()
         return direction
@@ -1657,7 +1650,6 @@ class GameNode:
         """Phase 2 starts: a fresh round."""
         with self.lock:                  # /difficulty can't change it while the round is set up
             self.reset()
-            self.held = {}
             self.score_published = False
             self.set_state(STATE_PLAYING)
         rospy.loginfo("Game phase started (%s).", self.difficulty)
@@ -1667,25 +1659,23 @@ class GameNode:
     def welcome_phase(self):
         """Phase 1: wait for the player's data, greet them, start the game on any command."""
         for command in self.next_commands():
+            self.update_held(command)                    # so a key held at the start counts
             if command == "QUIT":
                 self.running = False
+            elif command.startswith(RELEASE_PREFIX):
+                continue                                 # letting go of a key starts nothing
             elif self.user is None:
                 rospy.logwarn("Command %s ignored: no player data yet (run info_user_node).", command)
             else:
                 self.start_round()
-                if command in DIRECTION_COMMANDS:        # the first arrow also moves the robot
-                    self.hold(command)
                 return
 
     def game_phase(self, dt):
         """Phase 2: run the game with the commands from /keyboard_control until the last life is lost."""
         for command in self.next_commands():
-            if command in DIRECTION_COMMANDS:
-                if self.state == STATE_PLAYING:
-                    self.hold(command)
-            elif command == "PAUSE":
+            self.update_held(command)                    # arrows and releases, also while paused
+            if command == "PAUSE":
                 self.set_state(STATE_PAUSED if self.state == STATE_PLAYING else STATE_PLAYING)
-                self.held = {}
                 rospy.loginfo("Game %s.", "paused" if self.state == STATE_PAUSED else "resumed")
             elif command == "DASH" and self.state == STATE_PLAYING:
                 if self.player.dash(self.held_direction()):
@@ -1711,6 +1701,7 @@ class GameNode:
             self.score_published = True
             rospy.loginfo("Final score %d published on %s.", self.score, RESULT_TOPIC)
         for command in self.next_commands():
+            self.update_held(command)
             if command == "START":
                 self.start_round()
                 return
@@ -2046,7 +2037,7 @@ class GameNode:
         middle = SCREEN_WIDTH // 2
         self.screen.blit(self.overlay, (0, 0))
         self.draw_text("PAUSED", self.title_font, WHITE, (middle, 250))
-        self.draw_text("P (in the control_node terminal): resume", self.text_font, TEXT_GREY, (middle, 440))
+        self.draw_text("P (in the control_node window): resume", self.text_font, TEXT_GREY, (middle, 440))
         self.draw_text(f"N: sound {'off' if self.sounds.muted else 'on'}    F11 (in this window): fullscreen",
                        self.text_font, TEXT_GREY, (middle, 485))
 
@@ -2216,7 +2207,7 @@ class GameNode:
                        self.text_font, SHIELD_CYAN, (middle, 488))
         self.draw_text("Big batteries charge in the loading bay. Its guard charges: make it crash, then hit it!",
                        self.text_font, DEPOT_GREEN, (middle, 526))
-        self.draw_text("In the control_node terminal: arrows move    Space: dash    P: pause    M: map    N: sound",
+        self.draw_text("In the control_node window: arrows move    Space: dash    P: pause    M: map    N: sound",
                        self.text_font, TEXT_GREY, (middle, 575))
         if self.user is not None and pygame.time.get_ticks() // PROMPT_BLINK_PERIOD % 2 == 0:
             self.draw_text("Press any key in control_node to start", self.heading_font, WHITE, (middle, 650))

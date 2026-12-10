@@ -84,8 +84,8 @@ roslaunch robot_info robot_info.launch
 ```
 
 This starts all four ROS1 nodes (and a `roscore` if none is running). `game_node` and
-`result_game_node` print to this terminal; `info_user_node` and `control_node` read the keyboard,
-so each one opens in its own `xterm` window:
+`result_game_node` print to this terminal. `info_user_node` asks its questions in its own `xterm`
+window, and `control_node` opens a small window of its own:
 
 1. In the **info_user_node** window, type the full name, username, age and difficulty.
 2. Click the **control_node** window and press any key to start; play with the arrow keys.
@@ -115,7 +115,7 @@ rosrun robot_info result_game_node.py   # waits for the final result
 ```
 
 ```bash
-rosrun robot_info control_node.py       # the keyboard: keep this terminal focused while playing
+rosrun robot_info control_node.py       # opens the small keyboard window: keep it focused while playing
 ```
 
 ```bash
@@ -123,24 +123,24 @@ rosrun robot_info info_user_node.py     # asks for full name, username, age and 
 ```
 
 After `info_user_node` publishes the player's data, the game window says *Hello, &lt;name&gt;!*.
-Click the `control_node` terminal and press any key to start.
+Click the `control_node` window and press any key to start.
 
-### Controls (in the `control_node` terminal)
+### Controls (in the `control_node` window)
 
 | Key | Command sent | Effect |
 |---|---|---|
-| ↑ ↓ ← → (or W S A D) | `UP` `DOWN` `LEFT` `RIGHT` | move the robot |
+| ↑ ↓ ← → (or W S A D) | `UP` `DOWN` `LEFT` `RIGHT` when pressed, `RELEASE_UP` … when let go | move the robot while held |
 | Space | `DASH` | short burst of speed |
 | Enter | `START` | play again (on the final screen) |
 | P | `PAUSE` | pause / resume |
 | M | `MAP` | show / hide the minimap |
 | N | `SOUND` | sound on / off |
 | Q | `QUIT` | close the game |
-| Ctrl+C | | stop `control_node` |
 
 Any command starts the game from the welcome screen. F11 in the game window switches to
-fullscreen. A terminal only reports key presses, not releases, so `game_node` treats a direction
-as held for 0.6 s after a press and keeps it held while the key repeats; let go and the robot stops.
+fullscreen (then the control window is hidden behind it, so stay windowed while playing).
+Because `control_node` reports both presses and releases, `game_node` always knows which keys are
+held: two arrows give a diagonal, and Space dashes without cancelling the arrow you hold.
 
 ## How the nodes communicate
 
@@ -155,7 +155,7 @@ as held for 0.6 s after a press and keeps it held while the key repeats; let go 
 | Topic | Type | Publisher → Subscribers | Content |
 |---|---|---|---|
 | `/user_information` | `robotinfo_msgs/GameUserMsg` | `info_user_node` → `game_node`, `result_game_node` | the player's `name`, `username`, `age` (latched) |
-| `/keyboard_control` | `std_msgs/String` | `control_node` → `game_node` | one command per key press: `UP`, `DOWN`, `LEFT`, `RIGHT`, `DASH`, `START`, `PAUSE`, `MAP`, `SOUND`, `QUIT` |
+| `/keyboard_control` | `std_msgs/String` | `control_node` → `game_node` | `UP`, `DOWN`, `LEFT`, `RIGHT` (key down), `RELEASE_UP` … (key up), `DASH`, `START`, `PAUSE`, `MAP`, `SOUND`, `QUIT` |
 | `/result_information` | `std_msgs/Int64` | `game_node` → `result_game_node` | the final score of a round |
 
 Part II adds two services on `game_node`: `info_user_node` calls `/difficulty` and
@@ -184,8 +184,9 @@ int64 age
 
   It logs every transition: *Welcome phase started.*, *Game phase started.*,
   *Final phase reached, calculating score.*
-- **control_node** reads single key presses from its terminal (cbreak mode, no Enter needed) and
-  publishes the matching command. It does nothing else.
+- **control_node** opens a small pygame window and publishes a command every time a key in it goes
+  down (and, for the arrows, comes up again). It does nothing else. If its window loses the focus,
+  it releases every held direction, so the robot doesn't keep running.
 - **result_game_node** stores the player's data from `/user_information` and, when a score arrives
   on `/result_information`, prints the username and final score, then asks `/user_score` for the
   percentage and prints it.
