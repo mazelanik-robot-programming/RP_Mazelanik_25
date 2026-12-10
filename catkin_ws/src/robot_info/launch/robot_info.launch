@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<!--
+  Robo Rescue: the complete game in ROS1.
+    roslaunch robot_info robot_info.launch
+
+  info_user_node asks questions in a terminal, so it opens in its own terminal window (xterm by
+  default). control_node opens its own small window. game_node is required: closing the game
+  window ends the launch.
+-->
+<launch>
+  <!-- ~change_player_color: 1 red, 2 purple, 3 blue (it can also change while playing:
+       rosparam set /game_node/change_player_color 3) -->
+  <arg name="player_color" default="2"/>
+  <!-- Program that opens a terminal and runs the rest of the line in it -->
+  <arg name="terminal" default="xterm -fa Monospace -fs 12 -geometry 90x24 -e"/>
+
+  <node pkg="robot_info" type="game_node.py" name="game_node" output="screen" required="true">
+    <param name="change_player_color" type="int" value="$(arg player_color)"/>
+  </node>
+
+  <node pkg="robot_info" type="result_game_node.py" name="result_game_node" output="screen"/>
+
+  <node pkg="robot_info" type="info_user_node.py" name="info_user_node"
+        launch-prefix="$(arg terminal)"/>
+
+  <node pkg="robot_info" type="control_node.py" name="control_node"/>
+</launch>
