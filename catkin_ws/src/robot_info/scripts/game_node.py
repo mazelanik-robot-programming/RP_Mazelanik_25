@@ -1339,7 +1339,7 @@ class GameNode:
             self.reset()
             self.score_published = False
             self.set_state(STATE_PLAYING)
-        rospy.loginfo("Game phase started (%s).", self.difficulty)
+        rospy.loginfo("Game phase started. Difficulty: %s.", self.difficulty)
 
 
     def welcome_phase(self):
