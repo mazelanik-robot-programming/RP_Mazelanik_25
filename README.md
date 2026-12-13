@@ -14,7 +14,7 @@ Each assignment has its own branch, and `main` only holds this overview.
 | Branch | Contents | Status |
 |---|---|---|
 | [`Game`](https://github.com/mazelanikjakub-prog/RP_Mazelanik_25/tree/Game) | **Robo Rescue: Battery Run**, a Python / pygame arcade game built with AI (first assessment) | Done |
-| [`ROS`](https://github.com/mazelanikjakub-prog/RP_Mazelanik_25/tree/ROS) | Reserved for the ROS assignment | Not started |
+| [`ROS`](https://github.com/mazelanikjakub-prog/RP_Mazelanik_25/tree/ROS) | **Robo Rescue** as ROS1 nodes, services, parameters and launcher, with a ROS2 bridge (final assignment) | Done |
 
 ## The game at a glance
 
