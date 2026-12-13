@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""robot_info2_node: ROS2 listener for the game's keyboard commands.
-
-control_node (ROS1) publishes std_msgs/String commands on /keyboard_control. ros1_bridge
-copies them into ROS2, where this node receives and logs them, and counts each command.
-
-Run it with:  ros2 run robot_info2 robot_info2_node
-"""
 
 import rclpy
 from rclpy.node import Node
@@ -15,8 +8,6 @@ CONTROL_TOPIC = '/keyboard_control'
 
 
 class RobotInfo2Node(Node):
-    """Subscribes to /keyboard_control and logs every command that arrives from ROS1."""
-
     def __init__(self):
         super().__init__('robot_info2_node')
         self.__counts = {}

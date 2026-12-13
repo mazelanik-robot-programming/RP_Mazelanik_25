@@ -19,3 +19,11 @@ desktop.ini
 *.mp4
 *.mov
 *.mkv
+
+# Assignment brief and course PDFs: local context only
+materials/*
+!materials/README.md
+
+# SQLite side files that appear when a rosbag2 is opened
+*.db3-shm
+*.db3-wal
